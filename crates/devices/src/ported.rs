@@ -38,6 +38,10 @@ pub fn discover(
                 crate::corsair_hydro::CorsairHydroPlatinum::open(api, info)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            crate::corsair_peripheral::DETECTOR => Some(
+                crate::corsair_peripheral::CorsairPeripheral::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::redragon::DETECTOR => Some(
                 crate::redragon::RedragonMouse::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),

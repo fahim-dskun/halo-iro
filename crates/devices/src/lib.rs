@@ -3,6 +3,7 @@ pub mod asus_mouse;
 mod boards;
 pub mod cherry;
 pub mod corsair_hydro;
+pub mod corsair_peripheral;
 #[cfg(windows)]
 mod dimms;
 pub mod drgb;
