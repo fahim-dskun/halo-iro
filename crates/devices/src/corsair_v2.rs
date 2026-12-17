@@ -9,11 +9,13 @@
 //!
 //! Direct color is one transaction: start (`0x0D`), block writes, stop (`0x05`).
 //! The first block stores the little-endian length and carries data from byte 8.
-//! Continuation blocks use command `0x07` and carry data from byte 4. Endpoint
-//! 34 prefixes RGB triplets with the direct-mode word `0x0012`. Endpoint 1 sends
-//! a red plane, then green, then blue. A keyboard LED is written at the key
-//! value from OpenRGB's layout manager, and the gaps in that buffer stay black.
-//! Mice are one contiguous run of colors.
+//! Continuation blocks use command `0x07` and carry data from byte 4. Hardware
+//! mode on endpoint 34 prefixes RGB triplets with the direct-mode word `0x0012`.
+//! Endpoint 1, and every software-mode device, sends a red plane, then green,
+//! then blue. The K57 uses write id `0x80`, stays on endpoint 1, and does not
+//! wait for replies. A keyboard LED is written at the key value from OpenRGB's
+//! layout manager, and the gaps in that buffer stay black. Mice are one
+//! contiguous run of colors.
 //!
 //! Nothing is written to flash. Closing the device returns it to hardware mode,
 //! because a board left in software mode can stop generating onboard input, such
@@ -31,9 +33,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub const DETECTOR: &str = "DetectCorsairV2HardwareControllers";
+pub const SOFTWARE_DETECTOR: &str = "DetectCorsairV2SoftwareControllers";
 
 const WRITE_WIRED: u8 = 8;
 const WRITE_WIRELESS: u8 = 9;
+const WRITE_K57: u8 = 0x80;
+const K57_PID: u16 = 0x1b6e;
 const DEFAULT_PKT: usize = 1025;
 const CMD_SET: u8 = 0x01;
 const CMD_GET: u8 = 0x02;
@@ -82,19 +87,27 @@ struct Shared {
     handle: HidDevice,
     last: Vec<Vec<u8>>,
     sent_at: Instant,
+    skip_reads: bool,
 }
 
 struct Restore<'a> {
     handle: &'a HidDevice,
     write_cmd: u8,
     pkt: usize,
+    skip_reads: bool,
     armed: bool,
 }
 
 impl Drop for Restore<'_> {
     fn drop(&mut self) {
         if self.armed {
-            let _ = send_mode(self.handle, self.write_cmd, self.pkt, MODE_HW);
+            let _ = send_mode(
+                self.handle,
+                self.write_cmd,
+                self.pkt,
+                MODE_HW,
+                self.skip_reads,
+            );
         }
     }
 }
@@ -111,34 +124,69 @@ pub struct CorsairV2Hardware {
     light_ctrl: u8,
     write_cmd: u8,
     pkt: usize,
+    skip_reads: bool,
     last: Option<Vec<Color>>,
 }
 
 impl CorsairV2Hardware {
     pub fn open(api: &HidApi, info: &hidapi::DeviceInfo, name: &str) -> Result<Self, DeviceError> {
+        Self::open_inner(api, info, name, false)
+    }
+
+    pub fn open_software(
+        api: &HidApi,
+        info: &hidapi::DeviceInfo,
+        name: &str,
+    ) -> Result<Self, DeviceError> {
+        Self::open_inner(api, info, name, true)
+    }
+
+    fn open_inner(
+        api: &HidApi,
+        info: &hidapi::DeviceInfo,
+        name: &str,
+        software: bool,
+    ) -> Result<Self, DeviceError> {
         let handle = info.open_device(api).map_err(io)?;
         let usb_pid = info.product_id();
+        let (write_cmd, skip_reads) = link_for(usb_pid);
         let mut restore = Restore {
             handle: &handle,
-            write_cmd: WRITE_WIRED,
+            write_cmd,
             pkt: DEFAULT_PKT,
+            skip_reads,
             armed: true,
         };
         let spec = identify(&handle, usb_pid, &mut restore)?;
         let write_cmd = restore.write_cmd;
         let pkt = spec.pkt as usize;
         restore.pkt = pkt;
-        let triplets = if spec.pinned {
-            true
+        let (triplets, light_ctrl) = if skip_reads {
+            (false, CTRL_BLOCKS)
         } else {
-            probe_triplets(&handle, write_cmd, pkt)?
+            let endpoint_triplets = if spec.pinned {
+                true
+            } else {
+                probe_triplets(&handle, write_cmd, pkt)?
+            };
+            let light_ctrl = if endpoint_triplets {
+                CTRL_TRIPLETS
+            } else {
+                CTRL_BLOCKS
+            };
+            (uses_triplets(software, endpoint_triplets), light_ctrl)
         };
-        let light_ctrl = if triplets { CTRL_TRIPLETS } else { CTRL_BLOCKS };
-        exchange(&handle, &render_mode(write_cmd, pkt, MODE_SW), TIMEOUT)?;
+        exchange(
+            &handle,
+            &render_mode(write_cmd, pkt, MODE_SW),
+            TIMEOUT,
+            skip_reads,
+        )?;
         exchange(
             &handle,
             &lighting_control(write_cmd, pkt, spec.reg),
             TIMEOUT,
+            skip_reads,
         )?;
         let layout = read_address(&handle, write_cmd, pkt, ADDR_LAYOUT)?;
         let keys = keys_for(spec, layout);
@@ -152,7 +200,7 @@ impl CorsairV2Hardware {
             light_ctrl,
             &direct_payload(triplets, &black),
         );
-        replay(&handle, &packets)?;
+        replay(&handle, &packets, skip_reads)?;
         restore.armed = false;
         drop(restore);
 
@@ -160,6 +208,7 @@ impl CorsairV2Hardware {
             handle,
             last: packets,
             sent_at: Instant::now(),
+            skip_reads,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let worker = {
@@ -198,6 +247,7 @@ impl CorsairV2Hardware {
             light_ctrl,
             write_cmd,
             pkt,
+            skip_reads,
             last: None,
         })
     }
@@ -210,7 +260,13 @@ impl Drop for CorsairV2Hardware {
             let _ = worker.join();
         }
         if let Ok(shared) = self.shared.lock() {
-            let _ = send_mode(&shared.handle, self.write_cmd, self.pkt, MODE_HW);
+            let _ = send_mode(
+                &shared.handle,
+                self.write_cmd,
+                self.pkt,
+                MODE_HW,
+                self.skip_reads,
+            );
         }
     }
 }
@@ -243,7 +299,7 @@ impl RgbDevice for CorsairV2Hardware {
             &direct_payload(self.triplets, &frame),
         );
         let mut shared = self.shared.lock().map_err(io)?;
-        replay(&shared.handle, &packets)?;
+        replay(&shared.handle, &packets, self.skip_reads)?;
         shared.last = packets;
         shared.sent_at = Instant::now();
         drop(shared);
@@ -258,8 +314,7 @@ fn identify(
     restore: &mut Restore<'_>,
 ) -> Result<Spec, DeviceError> {
     let pid = if is_wireless(usb_pid) {
-        restore.write_cmd = WRITE_WIRELESS;
-        query_pid(handle, WRITE_WIRELESS)?
+        query_pid(handle, restore.write_cmd)?
     } else {
         usb_pid
     };
@@ -267,6 +322,20 @@ fn identify(
         Some(found) if !matches!(found.kind, Kind::Receiver) => Ok(found),
         _ => Err(io(format!("no Corsair V2 device for {pid:04x}"))),
     }
+}
+
+fn link_for(pid: u16) -> (u8, bool) {
+    if is_wireless(pid) {
+        (WRITE_WIRELESS, false)
+    } else if pid == K57_PID {
+        (WRITE_K57, true)
+    } else {
+        (WRITE_WIRED, false)
+    }
+}
+
+fn uses_triplets(software: bool, endpoint_triplets: bool) -> bool {
+    endpoint_triplets && !software
 }
 
 fn is_wireless(pid: u16) -> bool {
@@ -304,12 +373,22 @@ fn read_address(
 /// Endpoint 2 answers with a zero status. Anything else, including a timeout
 /// that leaves the start command `0x0D` in the buffer, selects endpoint 1.
 fn probe_triplets(handle: &HidDevice, write_cmd: u8, pkt: usize) -> Result<bool, DeviceError> {
-    let status = exchange(handle, &start_tx(write_cmd, pkt, 0, CTRL_TRIPLETS), TIMEOUT)?;
+    let status = exchange(
+        handle,
+        &start_tx(write_cmd, pkt, 0, CTRL_TRIPLETS),
+        TIMEOUT,
+        false,
+    )?;
     let triplets = status == 0;
     if !triplets {
-        exchange(handle, &start_tx(write_cmd, pkt, 0, CTRL_BLOCKS), TIMEOUT)?;
+        exchange(
+            handle,
+            &start_tx(write_cmd, pkt, 0, CTRL_BLOCKS),
+            TIMEOUT,
+            false,
+        )?;
     }
-    exchange(handle, &stop_tx(write_cmd, pkt, 0), TIMEOUT)?;
+    exchange(handle, &stop_tx(write_cmd, pkt, 0), TIMEOUT, false)?;
     Ok(triplets)
 }
 
@@ -359,7 +438,8 @@ fn keepalive(shared: &Mutex<Shared>, stop: &AtomicBool) {
             continue;
         }
         shared.sent_at = Instant::now();
-        let _ = replay(&shared.handle, &shared.last);
+        let skip_reads = shared.skip_reads;
+        let _ = replay(&shared.handle, &shared.last, skip_reads);
     }
 }
 
@@ -470,35 +550,57 @@ fn address_value(reply: &[u8]) -> Option<u32> {
     Some(u32::from_le_bytes([reply[3], reply[4], reply[5], reply[6]]))
 }
 
-fn replay(handle: &HidDevice, packets: &[Vec<u8>]) -> Result<(), DeviceError> {
+fn replay(handle: &HidDevice, packets: &[Vec<u8>], skip_reads: bool) -> Result<(), DeviceError> {
     let Some((start, rest)) = packets.split_first() else {
         return Err(io("empty direct frame"));
     };
     let Some((stop, blocks)) = rest.split_last() else {
         return Err(io("empty direct frame"));
     };
-    exchange(handle, start, TIMEOUT)?;
+    exchange(handle, start, TIMEOUT, skip_reads)?;
     if let Some((first, more)) = blocks.split_first() {
         write_full(handle, first)?;
-        let (got, _) = read_reply(handle, first.len(), TIMEOUT_SHORT)?;
-        if got == 0 {
-            std::thread::sleep(WRITE_PACE);
+        if !skip_reads {
+            let (got, _) = read_reply(handle, first.len(), TIMEOUT_SHORT)?;
+            if got == 0 {
+                std::thread::sleep(WRITE_PACE);
+            }
         }
         for block in more {
             write_full(handle, block)?;
             std::thread::sleep(WRITE_PACE);
         }
     }
-    exchange(handle, stop, TIMEOUT)?;
+    exchange(handle, stop, TIMEOUT, skip_reads)?;
     Ok(())
 }
 
-fn send_mode(handle: &HidDevice, write_cmd: u8, pkt: usize, mode: u8) -> Result<(), DeviceError> {
-    exchange(handle, &render_mode(write_cmd, pkt, mode), TIMEOUT).map(|_| ())
+fn send_mode(
+    handle: &HidDevice,
+    write_cmd: u8,
+    pkt: usize,
+    mode: u8,
+    skip_reads: bool,
+) -> Result<(), DeviceError> {
+    exchange(
+        handle,
+        &render_mode(write_cmd, pkt, mode),
+        TIMEOUT,
+        skip_reads,
+    )
+    .map(|_| ())
 }
 
-fn exchange(handle: &HidDevice, packet: &[u8], timeout: i32) -> Result<u8, DeviceError> {
+fn exchange(
+    handle: &HidDevice,
+    packet: &[u8],
+    timeout: i32,
+    skip_reads: bool,
+) -> Result<u8, DeviceError> {
     write_full(handle, packet)?;
+    if skip_reads {
+        return Ok(packet[2]);
+    }
     let (got, reply) = read_reply(handle, packet.len(), timeout)?;
     // A timeout leaves the request buffer unchanged, so the status is its command byte.
     if got == 0 {
@@ -4372,7 +4474,7 @@ fn spec(pid: u16) -> Option<Spec> {
             category: DeviceCategory::DeskMat,
             kind: Kind::Linear(3),
         }),
-        0x1ba6 | 0x1bdc => Some(Spec {
+        0x1b65 | 0x1b66 | 0x1ba6 | 0x1bdc | 0x2b00 => Some(Spec {
             pkt: 1025,
             reg: 0x5f,
             pinned: false,
@@ -4522,6 +4624,41 @@ mod tests {
         );
         assert!(frame.len() > k100.len());
         assert!(frame.iter().all(|color| *color == Color::default()));
+    }
+
+    #[test]
+    fn software_catalog_uses_colour_blocks_and_the_k57_write_id() {
+        let rows: Vec<_> = crate::generated_ids::HID
+            .iter()
+            .filter(|row| row.6 == SOFTWARE_DETECTOR)
+            .collect();
+        assert_eq!(rows.len(), 15);
+        for row in rows {
+            let pid = u16::try_from(row.1).unwrap();
+            let found = spec(pid).unwrap_or_else(|| panic!("missing {pid:04x}"));
+            match found.kind {
+                Kind::Receiver => assert!(is_wireless(pid), "{pid:04x}"),
+                Kind::Linear(count) => assert!(count > 0, "{pid:04x}"),
+                Kind::Board(ansi, iso, jis) => {
+                    assert!(
+                        !ansi.is_empty() && !iso.is_empty() && !jis.is_empty(),
+                        "{pid:04x}"
+                    );
+                }
+            }
+        }
+        assert!(uses_triplets(false, true));
+        assert!(!uses_triplets(true, true));
+        assert!(!uses_triplets(true, false));
+        let (command, skip_reads) = link_for(K57_PID);
+        assert_eq!((command, skip_reads), (WRITE_K57, true));
+        assert_eq!(link_for(0x1b65).0, WRITE_WIRELESS);
+        let Kind::Board(k57, _, _) = spec(K57_PID).unwrap().kind else {
+            panic!("k57")
+        };
+        assert_eq!(k57.len(), 112);
+        let blocks = direct_payload(false, &[RED, BLUE]);
+        assert_eq!(blocks, vec![255, 0, 0, 0, 0, 255]);
     }
 
     fn exchange_status(pinned: bool, probe: u8) -> bool {

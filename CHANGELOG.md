@@ -11,6 +11,7 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - New experimental drivers, ported from OpenRGB's protocol notes and not yet confirmed on hardware:
   - Corsair keyboards, mice, the MM800 mousemat and the ST100 headset stand (37 models), direct mode only. The K55 is three zones. The K95 Platinum light bar is the last 19 LEDs. A board that does not answer the firmware query can take up to ten seconds to open.
   - Corsair V2 hardware keyboards and mice (27 models), including the K100, K95 Platinum XT and the Slipstream receiver, direct mode only. A receiver asks the attached device for its product id. Closing the device hands lighting back to the onboard firmware, because leaving software mode can silence the volume knob. The last frame is sent again after 30 seconds without an update.
+  - Corsair V2 software keyboards, mice and the MM700 mousemat (15 models), direct mode only. Colour is sent as red, green and blue planes. The K57 does not wait for a reply. Closing the device hands lighting back to the onboard firmware.
   - Thermaltake Riing, Riing Quad and Riing Trio fan controllers (51 models).
   - Corsair Hydro Platinum, Pro XT and Elite RGB coolers (13 models). The cooler takes back its own lighting when halo-iro closes.
   - Cherry MX Board, G80 and MV Board keyboards (25 models), per key, starting in Static Only because the keyboard saves colors on board.
