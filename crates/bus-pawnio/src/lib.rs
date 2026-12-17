@@ -123,6 +123,47 @@ fn status_from(
     }
 }
 
+/// How long [`wait_until_ready`] waits for a PawnIO service that is still coming up.
+pub const STARTUP_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Windows uptime under which a stopped PawnIO service is treated as "not started yet".
+const BOOT_WINDOW: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Blocks until the PawnIO service can be used, so RAM discovery right after sign-in
+/// does not run before the driver has loaded.
+///
+/// Returns at once when PawnIO is not installed or already running. Otherwise it polls
+/// while the service is starting, or while it is stopped during the first minutes
+/// after boot, for at most `timeout`. Returns the last observed state.
+pub fn wait_until_ready(timeout: std::time::Duration) -> DriverState {
+    #[cfg(windows)]
+    {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let state = windows::service_state();
+            let waiting = match &state {
+                Err(PawnIoError::ServiceUnavailable(_)) => true,
+                Err(PawnIoError::ServiceStopped) => windows::uptime() < BOOT_WINDOW,
+                _ => false,
+            };
+            if !waiting || std::time::Instant::now() >= deadline {
+                return match state {
+                    Ok(s) => s,
+                    Err(PawnIoError::NotInstalled) => DriverState::NotInstalled,
+                    Err(PawnIoError::ServiceStopped) => DriverState::ServiceStopped,
+                    Err(PawnIoError::AccessDenied) => DriverState::AccessDenied,
+                    Err(_) => DriverState::Unavailable,
+                };
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (timeout, BOOT_WINDOW);
+        DriverState::NotInstalled
+    }
+}
+
 /// Unified SMBus transport implemented for AMD FCH (PIIX4) and Intel (i801)
 /// so both DDR4 and DDR5 RAM kits work identically across AMD and Intel PCs.
 pub trait SmbusAdapter: Send + Sync {

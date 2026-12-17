@@ -16,11 +16,23 @@ const COOLERMASTER_VID: u16 = 0x2516;
 
 enum HubProtocol {
     CorsairLnp,
-    CorsairCommanderCore { pkt_len: usize, initialized: bool },
-    NzxtHue2,
-    Nollie { high_speed: bool },
-    LianLiUniHub { initialized: [bool; 4] },
-    CoolerMasterArgb { initialized: bool },
+    CorsairCommanderCore {
+        pkt_len: usize,
+        initialized: bool,
+    },
+    /// Report ID 0x22 is the command byte; `long` marks the 512-byte Kraken 2024 Plus.
+    NzxtHue2 {
+        long: bool,
+    },
+    Nollie {
+        high_speed: bool,
+    },
+    LianLiUniHub {
+        initialized: [bool; 4],
+    },
+    CoolerMasterArgb {
+        initialized: bool,
+    },
 }
 
 struct HubDevice {
@@ -151,22 +163,14 @@ impl RgbDevice for HubDevice {
                     h.write(&pkt).map_err(err)?;
                 }
             }
-            HubProtocol::NzxtHue2 => {
-                let mask = 1u8 << channel_index;
-                for (group, chunk) in leds.chunks(20).take(2).enumerate() {
-                    let mut pkt = [0u8; 65];
-                    pkt[1] = 0x22;
-                    pkt[2] = 0x10 | (group as u8);
-                    pkt[3] = mask;
-                    for (j, c) in chunk.iter().enumerate() {
-                        let off = 5 + j * 3;
-                        pkt[off..off + 3].copy_from_slice(&[c.g, c.r, c.b]);
-                    }
+            HubProtocol::NzxtHue2 { long } => {
+                for pkt in nzxt_hue2_reports(channel_index, leds, *long) {
                     h.write(&pkt).map_err(err)?;
+                    if *long {
+                        // The 512-byte firmware acknowledges each command.
+                        let _ = h.read_timeout(&mut [0u8; 512], 100);
+                    }
                 }
-                let mut apply = [0u8; 65];
-                apply[1..5].copy_from_slice(&[0x22, 0xa0, mask, 0x00]);
-                h.write(&apply).map_err(err)?;
             }
             HubProtocol::Nollie { high_speed } => {
                 if *high_speed {
@@ -233,6 +237,41 @@ impl RgbDevice for HubDevice {
     }
 }
 
+/// RGB channels per NZXT Hue 2 family PID, from OpenRGB's NZXTHue2Devices table.
+fn nzxt_hue2_channels(pid: u16) -> usize {
+    match pid {
+        0x2001 => 4,
+        0x2007 | 0x2014 | 0x2012 | 0x2021 => 3,
+        0x3014 => 1,
+        0x2011 | 0x2019 | 0x2020 | 0x201f | 0x2022 | 0x201b => 6,
+        _ => 2,
+    }
+}
+
+/// Direct-color reports for one NZXT Hue 2 channel: up to two groups of 20 GRB LEDs, then
+/// apply. The first byte is report ID 0x22, which is also the command.
+fn nzxt_hue2_reports(channel: usize, leds: &[Color], long: bool) -> Vec<Vec<u8>> {
+    let len = if long { 512 } else { 64 };
+    let mask = 1u8 << channel;
+    let mut out: Vec<Vec<u8>> = leds
+        .chunks(20)
+        .take(2)
+        .enumerate()
+        .map(|(group, chunk)| {
+            let mut pkt = vec![0u8; len];
+            pkt[..4].copy_from_slice(&[0x22, 0x10 | group as u8, mask, 0x00]);
+            for (j, c) in chunk.iter().enumerate() {
+                pkt[4 + j * 3..7 + j * 3].copy_from_slice(&[c.g, c.r, c.b]);
+            }
+            pkt
+        })
+        .collect();
+    let mut apply = vec![0u8; len];
+    apply[..5].copy_from_slice(&[0x22, 0xa0, mask, 0x00, 0x01]);
+    out.push(apply);
+    out
+}
+
 pub fn discover(
     api: &HidApi,
     yielded: &impl Fn(u16, u16) -> bool,
@@ -283,7 +322,14 @@ pub fn discover(
                     4,
                     40,
                 ),
-                (NZXT_VID, "DetectNZXTHue2") => (HubProtocol::NzxtHue2, "NZXT", 4, 40),
+                (NZXT_VID, "DetectNZXTHue2Controllers") => (
+                    HubProtocol::NzxtHue2 {
+                        long: pid == 0x3014,
+                    },
+                    "NZXT",
+                    nzxt_hue2_channels(pid),
+                    40,
+                ),
                 (_, "DetectNollieControllers") => {
                     let ch = match pid {
                         0x4e03..=0x4e04 => 16,
@@ -345,6 +391,19 @@ pub fn discover(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nzxt_hue2_uses_report_id_0x22_and_applies() {
+        let red = Color { r: 255, g: 0, b: 0 };
+        let r = super::nzxt_hue2_reports(1, &[red; 25], false);
+        assert_eq!(r.len(), 3);
+        assert_eq!(r[0].len(), 64);
+        assert_eq!(&r[0][..7], &[0x22, 0x10, 0x02, 0x00, 0, 255, 0]);
+        assert_eq!(&r[1][..4], &[0x22, 0x11, 0x02, 0x00]);
+        assert_eq!(&r[2][..5], &[0x22, 0xa0, 0x02, 0x00, 0x01]);
+        assert_eq!(super::nzxt_hue2_reports(0, &[red], true)[0].len(), 512);
+        assert_eq!(super::nzxt_hue2_channels(0x2011), 6);
+    }
+
     use super::*;
 
     #[test]

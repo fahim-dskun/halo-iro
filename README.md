@@ -12,7 +12,7 @@
 
 halo-iro controls RGB lighting on Windows. You can run one wave across a keyboard, a row of fans and a strip behind your desk, then leave the keyboard a steady white for typing. The background app keeps the lights running when you close the window.
 
-[Getting started](#getting-started) · [Hardware](#hardware) · [Updates](#updates) · [Build on Windows](#build-on-windows) · [Report a problem](#report-a-problem)
+[Getting started](#getting-started) · [Changelog](CHANGELOG.md) · [Hardware](#hardware) · [Updates](#updates) · [Build on Windows](#build-on-windows) · [Report a problem](#report-a-problem)
 
 ![Home with device brightness controls, pinned presets and an editable palette](docs/screenshots/home.png)
 
@@ -62,16 +62,16 @@ If a strip looks pink when the rest of your setup looks white, select that strip
 | Motherboards, ARGB headers, fans, coolers and strips | The controller determines which zones you can address. Passive splitters mirror the signal. |
 | Graphics cards | Drivers cover selected NVIDIA and AMD boards, including partner designs from MSI, ASUS, Gigabyte, EVGA, Zotac, Palit and PNY. Support depends on the lighting controller and board revision. |
 | DDR4 and DDR5 memory | Supported modules use [PawnIO](https://github.com/namazso/PawnIO). RAM access is optional and requires administrator rights. You can enable it later in Settings. |
-| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards and Windows Dynamic Lighting devices. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
+| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75 and the experimental MCHOSE Ace 68 Turbo 16K. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
 
-A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
+The [device gap list](docs/device-gaps.md) shows the OpenRGB USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 
 **Smart Conflict Guard** lists other RGB programs that might be using the same hardware. You can yield a USB device, ask the other program to close or ignore a match. See the [hardware notes](docs/HARDWARE_PLAYBOOK.md) for probe details and OpenRGB references. The daemon also reads device descriptors from `%APPDATA%\halo-iro\plugins`.
 
 ## Everyday controls
 
 - **Appearance** has 14 themes, including Forest Grove, Retro CRT, Cotton Candy and Umber & Driftwood. UI sounds are optional.
-- Press **Ctrl+Alt+L** to toggle lighting or **Ctrl+Alt+P** to cycle profiles. You can start in the tray with Windows, schedule profile changes, dim idle lights and turn them off on lock or sleep.
+- Press **Ctrl+Alt+L** to toggle lighting or **Ctrl+Alt+P** to cycle profiles. halo-iro starts with Windows by default, in the tray and with administrator rights, so RAM lighting works without a UAC prompt at sign-in. Windows asks once to set this up. You can schedule profile changes, dim idle lights and turn them off on lock or sleep.
 - **Quit** in the tray can hand animations to supported controllers. Switch off **Keep hardware animating on quit** if you prefer. The controller's built-in effect may look different.
 - **Settings > Import, export & backup** saves a full backup or just the categories you choose. Use a preset share link to send a single look. Full backups can contain network tokens. Review the [transfer guide](docs/preset-transfer.md) before sharing.
 
@@ -103,7 +103,7 @@ npm run tauri build -- --no-bundle
 Set-Location ..
 ```
 
-The Tauri build stages the daemon alongside the app in `ui\src-tauri\target\release`. For release packaging, install the .NET 8 SDK, run `dotnet tool install --global vpk --version 1.2.161`, then run `.\tools\package-release.ps1`. See the [architecture notes](docs/ARCHITECTURE.md) for the process and update lifecycle.
+If a deeply nested checkout fails to link with `LNK1104`, set `$env:CARGO_TARGET_DIR = "C:\t"` (or another short folder) before building. The daemon then builds into its `daemon` subfolder. The Tauri build stages the daemon alongside the app in `ui\src-tauri\target\release`. For release packaging, install the .NET 8 SDK, run `dotnet tool install --global vpk --version 1.2.161`, then run `.\tools\package-release.ps1`. See the [architecture notes](docs/ARCHITECTURE.md) for the process and update lifecycle.
 
 ## Report a problem
 

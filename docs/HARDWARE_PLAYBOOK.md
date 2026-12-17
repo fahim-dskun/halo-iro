@@ -4,6 +4,10 @@
 
 Run `cargo run -p halo-iro-discovery` to collect USB identifiers, interfaces and usages without changing lights. Validate the exact HID collection before opening a device. The per-key keyboard driver is checked against 21 captured red, green and blue output reports. Those fixtures establish the output format only. Keep Static Only enabled for devices that may store lighting changes on board.
 
+### MCHOSE Ace 68 Turbo 16K
+
+Use interface 1 of 3837:3026 (usage page 0x0001, usage 0x0000, no report ID). Reports are 64 bytes framed as `[0x55, cmd, 0, sum, len, offset_lo, offset_hi, 0, data...]`, following the "GLW" protocol of MCHOSE's M HUB web driver. Live colors use the volatile music command 0xDD, which the firmware shows only while the active profile's effect is Custom. The driver saves that profile's lighting settings on open, switches it to Custom and writes the original settings back on drop. The 72 lights cover 68 keys plus four spacebar segments. Discovery runs only with experimental devices enabled.
+
 ## ARGB headers
 
 For ITE 0x5711 use interface 1 and the FF89:00CC collection. Leave FF89:0010 alone and reserve 0059:0001 for LampArray. A passive hub cannot tell the controller how many fans are connected. Its signal repeats across ports. A length limit or a configured buffer size does not establish the physical LED count.

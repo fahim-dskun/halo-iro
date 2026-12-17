@@ -1,0 +1,31 @@
+# Changelog
+
+Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
+
+## Unreleased
+
+### Added
+
+- **Start with Windows is on by default.** halo-iro registers a sign-in task that runs it with administrator rights, so RAM lighting through PawnIO works at every sign-in with no UAC prompt. Creating that task needs administrator rights once. The first time halo-iro runs as administrator, or when you turn the setting on, Windows asks once. Until then halo-iro still starts with Windows, without administrator rights. Turning the setting off removes the task.
+- RAM discovery waits up to a minute for the PawnIO driver while it is still starting after boot, so memory modules are no longer missed at sign-in.
+- New experimental drivers, ported from OpenRGB's protocol notes and not yet confirmed on hardware:
+  - Thermaltake Riing, Riing Quad and Riing Trio fan controllers (51 models).
+  - Corsair Hydro Platinum, Pro XT and Elite RGB coolers (13 models). The cooler takes back its own lighting when halo-iro closes.
+  - Cherry MX Board, G80 and MV Board keyboards (25 models), per key, starting in Static Only because the keyboard saves colors on board.
+  - Redragon mice on the shared M711/M908 protocol (12 models), starting in Static Only.
+  - ASUS ROG and TUF mice (42 models), with direct per-LED color on newer mice and per-zone color on older ones. Nothing is saved to the mouse.
+  - ASUS ROG and TUF keyboards (28 models), per key, with the ANSI or ISO layout chosen from what the keyboard reports. The ROG Claymore is not supported yet.
+  - DRGB ARGB controllers from Airgoo, YICO and others (32 models), covering all four DRGB firmware generations, with up to 36 channels.
+- **MCHOSE Ace 68 Turbo 16K** (`3837:3026`) per-key lighting. All 68 keys and the four spacebar light segments sit at their real positions, so effects and Device Studio painting line up with the board. The keyboard is experimental and appears only while **Settings > Experimental / unverified devices** is on.
+  - While halo-iro drives the keyboard, it switches the active onboard profile to its Custom effect. It restores the original lighting settings when it releases the keyboard. Close the MCHOSE M HUB web driver first so the two apps don't fight over the keyboard.
+
+### Fixed
+
+- NZXT controllers were never detected, and their color reports were malformed. halo-iro now finds all 22 NZXT Hue 2 family models, including Smart Device V2, Kraken X3 and 2024, and the RGB & Fan Controllers, and sends reports in the controller's format.
+- Building from source now honors `CARGO_TARGET_DIR` for the lighting daemon as well as the app. On Windows, a deeply nested checkout can fail to link with `LNK1104` because paths pass 260 characters. Point `CARGO_TARGET_DIR` at a short folder such as `C:\t` to avoid this. The daemon builds into a `daemon` subfolder of that directory.
+
+The [device gap list](docs/device-gaps.md) shows the OpenRGB USB families halo-iro does not drive yet.
+
+## 1.0.0 (2026-12-17)
+
+First stable release for Windows x64. See the [v1.0 release notes](docs/release-v1.0.md).

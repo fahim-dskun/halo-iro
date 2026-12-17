@@ -97,6 +97,14 @@ pub(super) fn service_module_dir() -> Option<std::path::PathBuf> {
         .map(std::path::Path::to_path_buf)
 }
 
+/// Time since Windows started.
+pub(super) fn uptime() -> std::time::Duration {
+    // SAFETY: no arguments; reads a monotonic counter.
+    std::time::Duration::from_millis(unsafe {
+        windows_sys::Win32::System::SystemInformation::GetTickCount64()
+    })
+}
+
 fn running_service() -> Result<(), PawnIoError> {
     // Query-only SCM access works independently of the INF's driver image path.
     let scm = unsafe { OpenSCManagerW(ptr::null(), ptr::null(), SC_MANAGER_CONNECT) };
