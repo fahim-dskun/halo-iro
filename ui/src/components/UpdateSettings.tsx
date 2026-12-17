@@ -37,7 +37,7 @@ export function UpdateSettings({ config, busy, persist }: Props) {
           }}/>
       </label>
     )}
-    <p className="hi-note">The installed app checks for updates and restarts while it's in the tray. Portable copies need a new ZIP.</p>
+    <p className="hi-note">The installed app checks GitHub Releases. An open window asks before installing. In the tray it installs and restarts on its own. Portable copies still need a new ZIP.</p>
     <div className="flex flex-wrap gap-2">
       <button className="hi-action" disabled={busy || checking} onClick={() => void check(false)}>Check for updates</button>
       {result.available && <button className="hi-action hi-primary" disabled={busy || checking} onClick={() => void check(true)}>Install and restart</button>}

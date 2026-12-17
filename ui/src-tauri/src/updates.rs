@@ -1,5 +1,7 @@
 //! GitHub release discovery for Velopack's Windows feed. Only the installed
 //! Update.exe may replace the app directory, after both processes have exited.
+//! While the window is open the app offers the update. In the tray it installs
+//! and restarts on its own.
 use super::*;
 use semver::Version;
 use sha2::{Digest, Sha256};
@@ -13,6 +15,7 @@ use std::{
     path::PathBuf,
     process::Command,
 };
+use tauri::Emitter;
 use windows_sys::Win32::System::{
     Pipes::GetNamedPipeServerProcessId,
     Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
@@ -232,6 +235,11 @@ async fn stop_daemon() -> Result<(), String> {
     Err("The lighting daemon is still busy. Update cancelled.".into())
 }
 
+fn window_open(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(true))
+}
+
 pub fn schedule(app: tauri::AppHandle) {
     if installation().is_none() {
         return;
@@ -239,19 +247,19 @@ pub fn schedule(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
         loop {
-            // The webview is destroyed when the window closes. Keep the timer
-            // in the tray process, and never interrupt a visible editing session.
-            if !app
-                .get_webview_window("main")
-                .is_some_and(|w| w.is_visible().unwrap_or(true))
-            {
-                if let Err(message) = check_updates(app.clone(), true, true).await {
-                    eprintln!("Update check: {message}");
+            // Install only while the window is hidden. An open window gets a
+            // prompt and waits for Update and restart.
+            let open = window_open(&app);
+            match check_updates(app.clone(), !open, true).await {
+                Ok(message)
+                    if window_open(&app) && message["available"].as_bool() == Some(true) =>
+                {
+                    let _ = app.emit("update-available", &message);
                 }
-                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
-            } else {
-                tokio::time::sleep(Duration::from_secs(60)).await;
+                Err(message) => eprintln!("Update check: {message}"),
+                _ => {}
             }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
         }
     });
 }
@@ -280,11 +288,7 @@ pub async fn check_updates(
         if channel != beta || (automatic && !enabled) {
             return Err("Update settings changed. Check again.".into());
         }
-        if automatic
-            && app
-                .get_webview_window("main")
-                .is_some_and(|w| w.is_visible().unwrap_or(true))
-        {
+        if automatic && window_open(&app) {
             return Ok(message);
         }
         stop_daemon().await?;
