@@ -2,6 +2,7 @@ pub mod asus_keyboard;
 pub mod asus_mouse;
 mod boards;
 pub mod cherry;
+pub mod cooler_master_v2;
 pub mod corsair_hydro;
 pub mod corsair_peripheral;
 pub mod corsair_v2;
