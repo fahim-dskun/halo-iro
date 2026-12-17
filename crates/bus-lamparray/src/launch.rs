@@ -28,6 +28,33 @@ pub fn wait_for_parent(pid: u32) {
         }
     }
 }
+/// Runs this executable elevated with one fixed helper flag. `Ok(false)` if the user declines.
+/// Callers pass a compile-time constant; never forward IPC input here.
+pub fn run_elevated_helper(flag: &'static str) -> std::io::Result<bool> {
+    let exe = HSTRING::from(std::env::current_exe()?.as_os_str());
+    let args = HSTRING::from(flag);
+    // SAFETY: all strings live through this call. Only launch the current executable.
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("runas"),
+            &exe,
+            &args,
+            PCWSTR::null(),
+            windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
+        )
+    };
+    if result.0 as usize > 32 {
+        return Ok(true);
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(ERROR_CANCELLED.0 as i32) {
+        Ok(false)
+    } else {
+        Err(error)
+    }
+}
+
 pub fn request_admin() -> std::io::Result<bool> {
     let exe = HSTRING::from(std::env::current_exe()?.as_os_str());
     let args = HSTRING::from(format!(

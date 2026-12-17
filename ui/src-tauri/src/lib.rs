@@ -412,7 +412,17 @@ pub fn run() {
                 | "--veloapp-uninstall"
         )
     ) {
+        if std::env::args().nth(1).as_deref() == Some("--veloapp-uninstall") {
+            autostart::remove_all();
+        }
         return;
+    }
+    // Elevated one-shot helper: create the Start-with-Windows logon task, then exit.
+    if std::env::args()
+        .skip(1)
+        .any(|a| a == autostart::REGISTER_FLAG)
+    {
+        std::process::exit(autostart::run_register_helper());
     }
     #[cfg(windows)]
     if hand_off_launch() {
@@ -445,7 +455,9 @@ pub fn run() {
                     });
                 });
             }
-            // `--minimized` (used by the Start-with-Windows registry entry):
+            // Start with Windows is on by default; upgrade to the elevated task when possible.
+            std::thread::spawn(autostart::sync_on_launch);
+            // `--minimized` (used by the Start-with-Windows task and registry entry):
             // start hidden in the tray without blocking daemon startup.
             if std::env::args().any(|arg| arg == "--minimized") {
                 SKIP_LAUNCH_INTRO.store(true, Ordering::Relaxed);

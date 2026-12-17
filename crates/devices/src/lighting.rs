@@ -608,6 +608,7 @@ impl Lighting {
             crate::qmk_via::discover(&api, &yielded, &mut claimed, &mut devices);
             crate::hyperx_planar::discover(&api, &yielded, &mut claimed, plugins, &mut devices);
             crate::hubs::discover(&api, &yielded, &mut claimed, &mut devices);
+            crate::ported::discover(&api, &yielded, &mut claimed, &mut devices);
         }
         crate::gpu::detect_hid_gpus(&api, &yielded, &mut claimed, &mut devices);
         devices.extend(crate::gpu::detect_configured(
@@ -616,6 +617,11 @@ impl Lighting {
         ));
         devices.extend(crate::network::discover(config));
         if config.pawnio_opt_in || halo_bus_pawnio::probe_status(false).driver_installed {
+            // At sign-in the PawnIO driver may still be loading; scanning now would miss RAM.
+            let state = halo_bus_pawnio::wait_until_ready(halo_bus_pawnio::STARTUP_WAIT);
+            if state != halo_bus_pawnio::DriverState::Running {
+                ram_log.push(format!("PawnIO state before RAM discovery: {state:?}"));
+            }
             match crate::ene_ram::discover_configured(true, ram_log, config.experimental_devices) {
                 Ok(dimms) => devices.extend(dimms),
                 Err(e) => ram_log.push(format!("RAM discovery: {e}")),
