@@ -10,6 +10,7 @@ mod dimms;
 pub mod drgb;
 pub mod drunkdeer_a75;
 pub mod ene_ram;
+pub mod evision;
 pub mod generated_ids;
 pub mod gigabyte_ite;
 pub mod gpu;

@@ -50,6 +50,10 @@ pub fn discover(
                 crate::corsair_v2::CorsairV2Hardware::open_software(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            crate::evision::DETECTOR => Some(
+                crate::evision::EVisionKeyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::redragon::DETECTOR => Some(
                 crate::redragon::RedragonMouse::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
