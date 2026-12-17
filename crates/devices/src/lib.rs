@@ -4,6 +4,7 @@ mod boards;
 pub mod cherry;
 pub mod corsair_hydro;
 pub mod corsair_peripheral;
+pub mod corsair_v2;
 #[cfg(windows)]
 mod dimms;
 pub mod drgb;
