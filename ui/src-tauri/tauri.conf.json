@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "halo-iro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "dev.haloiro.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -30,7 +30,7 @@
     "active": false,
     "publisher": "dskun",
     "copyright": "Copyright (C) 2026 dskun (GPL-3.0-or-later)",
-    "shortDescription": "halo-iro Version 1.0 RGB lighting for Windows",
+    "shortDescription": "halo-iro Version 1.1 RGB lighting for Windows",
     "externalBin": [
       "binaries/halo-iro-daemon"
     ],

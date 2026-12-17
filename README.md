@@ -3,12 +3,12 @@
 </p>
 <p align="center">
   <a href="https://github.com/fahim-dskun/halo-iro/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows_x64-346358?style=flat-square" /></a>
-  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.0.0"><img alt="Release v1.0" src="https://img.shields.io/badge/Release-v1.0-795D81?style=flat-square" /></a>
+  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.0"><img alt="Release v1.1" src="https://img.shields.io/badge/Release-v1.1-795D81?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-945B44?style=flat-square" /></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-38567D?style=flat-square" />
 </p>
 
-# halo-iro v1.0
+# halo-iro v1.1
 
 halo-iro controls RGB lighting on Windows. You can run one wave across a keyboard, a row of fans and a strip behind your desk, then leave the keyboard a steady white for typing. The background app keeps the lights running when you close the window.
 
@@ -77,7 +77,7 @@ The [device gap list](docs/device-gaps.md) shows the OpenRGB USB families that h
 
 ## Updates
 
-The installer uses Velopack. **Auto updates** is on by default and runs while the window is closed or hidden in the tray. The app checks GitHub Releases, verifies the full package, stops the lighting daemon and restarts after installation. Your configuration lives in `%APPDATA%\halo-iro\config.toml`.
+The installer uses Velopack. **Auto updates** is on by default. While the window is open, halo-iro offers the new version and installs it when you choose **Update and restart**. While the window is closed or hidden in the tray, it downloads the checked package and restarts on its own. The app checks GitHub Releases, verifies the full package, stops the lighting daemon and restarts after installation. Your configuration lives in `%APPDATA%\halo-iro\config.toml`.
 
 Use **Settings > Updates > Check for updates** for a manual check. Stable releases are the default. Turn on **Opt-in for beta updates** to include GitHub prereleases. Portable users can check for a new version, quit from the tray and extract the new ZIP into a fresh folder.
 

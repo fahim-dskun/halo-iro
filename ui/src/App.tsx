@@ -168,6 +168,8 @@ export function App() {
   configRef.current = config;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [updateOffer, setUpdateOffer] = useState<{ status: string } | null>(null);
+  const [updating, setUpdating] = useState(false);
   const [pairs,setPairs]=useState<Record<string,string>>({});
 
   function preview(d:ChannelMapping){setDevices(list=>list.map(item=>item.device_id===d.device_id && item.channel_index===d.channel_index?d:item));}
@@ -1046,6 +1048,22 @@ export function App() {
     });
     return ()=>{void unsubscribe.then(stop=>stop());};
   },[desktop]);
+  useEffect(()=>{
+    if(!desktop)return;
+    const unsubscribe=listen<{status:string;available?:boolean}>('update-available',({payload})=>{
+      if(payload.available)setUpdateOffer({status:payload.status});
+    });
+    return ()=>{void unsubscribe.then(stop=>stop());};
+  },[desktop]);
+  async function installUpdate(){
+    setUpdating(true);
+    try{
+      await tauriInvoke('check_updates',{install:true,automatic:false});
+    }catch(e){
+      setError(String(e));
+      setUpdating(false);
+    }
+  }
   const activeConflicts=conflicts.filter(c=>c.policy!=='ignore').length;
   useEffect(()=>{
     if(!desktop||!config)return;
@@ -1188,6 +1206,11 @@ export function App() {
       </div></header>
 
       <main className="workspace flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden">
+        {desktop && updateOffer && <aside role="status" className="frosted-panel rounded-xl p-4 mb-4 text-sm">
+          {updateOffer.status} Lighting restarts with the app.
+          <button type="button" className="ml-2 underline" disabled={updating} onClick={()=>void installUpdate()}>{updating ? 'Installing…' : 'Update and restart'}</button>
+          <button type="button" className="ml-2 underline" disabled={updating} onClick={()=>setUpdateOffer(null)}>Later</button>
+        </aside>}
         {desktop && admin===false && <aside role="status" className="frosted-panel rounded-xl p-4 mb-4 text-sm">
           Running in standard mode. Administrator access is needed for DDR4/DDR5 RAM and PawnIO hardware control - keyboards, mice, and USB ARGB headers still work without it.
           <button type="button" className="ml-2 underline" onClick={()=>void restartAdmin()}>Restart as Administrator</button>

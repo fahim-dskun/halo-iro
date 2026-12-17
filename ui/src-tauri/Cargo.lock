@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-lamparray"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "halo-core-types",
  "windows",
@@ -1194,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "halo-core-types"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "halo-iro"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "halo-bus-lamparray",
  "halo-core-types",

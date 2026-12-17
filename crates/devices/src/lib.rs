@@ -2,12 +2,16 @@ pub mod asus_keyboard;
 pub mod asus_mouse;
 mod boards;
 pub mod cherry;
+pub mod cooler_master_v2;
 pub mod corsair_hydro;
+pub mod corsair_peripheral;
+pub mod corsair_v2;
 #[cfg(windows)]
 mod dimms;
 pub mod drgb;
 pub mod drunkdeer_a75;
 pub mod ene_ram;
+pub mod evision;
 pub mod generated_ids;
 pub mod gigabyte_ite;
 pub mod gpu;

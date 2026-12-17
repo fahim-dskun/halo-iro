@@ -1,4 +1,4 @@
-# halo-iro architecture · Version 1.0
+# halo-iro architecture · Version 1.1
 
 ## Desktop and lighting processes
 
@@ -26,8 +26,8 @@ RAM access requires explicit opt-in. Each SMBus transaction holds `Global\Access
 
 ## Updates
 
-The installer puts both binaries in the same Velopack package. The tray process checks GitHub after the window closes or starts hidden, then every six hours while hidden. A manual check works even with automatic checks disabled. Only the opt-in channel accepts GitHub prereleases or prerelease version tags. Both channels use the win feed and a full package for each version.
+The installer puts both binaries in the same Velopack package. The app checks GitHub about 30 seconds after launch and then every six hours. An open window shows the offer and waits for Update and restart. A hidden window installs and restarts on its own. A manual check works even with automatic checks disabled. Only the opt-in channel accepts GitHub prereleases or prerelease version tags. Both channels use the win feed and a full package for each version.
 
 After verifying the size and SHA-256, the app pauses new IPC requests, asks the daemon to exit through its named pipe and waits on that server process. A timeout cancels installation. Velopack's Update.exe waits for the UI process before replacing the directory and restarting halo-iro. The startup tray refresh connects to the new daemon. Fast install and update hooks exit before the tray, hardware and elevation code runs.
 
-Publish the tag as v followed by the full Cargo version, for example v1.0.0. Attach the installer, portable ZIP, full nupkg, RELEASES and releases.win.json together. Keep the win channel for prereleases and mark them as prereleases on GitHub.
+Publish the tag as v followed by the full Cargo version, for example v1.0.0. Attach the installer, portable ZIP, full nupkg, RELEASES and releases.win.json together. A commit on main whose subject is `Release halo-iro vX.Y.Z`, matching the package version and `docs/release-vX.Y.Z.md`, publishes those five assets. Keep the win channel for prereleases and mark them as prereleases on GitHub.
