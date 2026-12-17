@@ -21,6 +21,7 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ### Fixed
 
+- MCHOSE Ace 68 Turbo 16K: a still color no longer fades back to white after a moment. The keyboard drops live colors when they stop arriving, so halo-iro now resends the current colors after half a second without a change.
 - NZXT controllers were never detected, and their color reports were malformed. halo-iro now finds all 22 NZXT Hue 2 family models, including Smart Device V2, Kraken X3 and 2024, and the RGB & Fan Controllers, and sends reports in the controller's format.
 - Building from source now honors `CARGO_TARGET_DIR` for the lighting daemon as well as the app. On Windows, a deeply nested checkout can fail to link with `LNK1104` because paths pass 260 characters. Point `CARGO_TARGET_DIR` at a short folder such as `C:\t` to avoid this. The daemon builds into a `daemon` subfolder of that directory.
 
