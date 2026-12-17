@@ -9,6 +9,7 @@ pub mod gpu;
 pub mod hubs;
 pub mod hyperx_planar;
 pub mod lighting;
+pub mod mchose;
 pub mod msi_gpu;
 pub mod network;
 pub mod peripherals;

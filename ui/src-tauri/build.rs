@@ -10,7 +10,11 @@ fn main() {
             .and_then(std::path::Path::parent)
             .expect("workspace root");
         let profile = env::var("PROFILE").unwrap();
-        let output = root.join("target");
+        // Honor CARGO_TARGET_DIR (in its own subfolder to avoid the outer build's lock),
+        // so deep checkouts can build with a short output path on Windows.
+        let output = env::var_os("CARGO_TARGET_DIR")
+            .map(|dir| PathBuf::from(dir).join("daemon"))
+            .unwrap_or_else(|| root.join("target"));
         let mut cmd = Command::new(env::var_os("CARGO").unwrap());
         cmd.current_dir(&root)
             .args(["build", "--locked", "-p", "halo-iro-daemon", "--target-dir"])

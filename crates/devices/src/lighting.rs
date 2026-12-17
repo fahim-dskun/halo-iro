@@ -571,6 +571,17 @@ impl Lighting {
                 Err(e) => eprintln!("A75 discovery: {e}"),
             }
         }
+        // Opening switches the active profile to its Custom effect (restored on drop).
+        if config.experimental_devices && !yielded(0x3837, 0x3026) {
+            match crate::mchose::MchoseAce68Driver::open(&api) {
+                Ok(Some(d)) => {
+                    devices.push(Box::new(d));
+                    claimed.push("3837:3026".into());
+                }
+                Ok(None) => (),
+                Err(e) => eprintln!("MCHOSE Ace 68 Turbo discovery: {e}"),
+            }
+        }
         if !yielded(0x048d, 0x5711) {
             match GigabyteIteDriver::open(&api) {
                 Ok(Some(d)) => {
