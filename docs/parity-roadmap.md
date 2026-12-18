@@ -1,11 +1,11 @@
 # halo-iro Parity Roadmap (OpenRGB + SignalRGB Audit)
 
-Last checked against the source on 2026-12-18, at v1.1.1 plus unreleased work. "Supported" means a driver exists in the code, not that it has been confirmed on hardware.
+Last checked against the source on 2026-12-18, at v1.1.2. "Supported" means a driver exists in the code, not that it has been confirmed on hardware.
 
 Baseline references audited:
 - **OpenRGB (`OpenRGB-master`):** 204 controller modules (`931` PCI, `1204` HID, `10` I2C bindings in `crates/devices/src/generated_ids.rs`).
 - **SignalRGB (`VortxEngine app-2.5.86`):** 480 plugin files across 68 brand folders, HTML5 Canvas shader effects, Screen Ambience presets, process conflict monitor, LAN discovery.
-- **halo-iro (`v1.1.1`):** 11 Rust crates (`bus-nvapi`, `bus-pawnio`, `bus-hid`, `bus-lamparray`, `bus-ble`, `conflict-guard`, `core-types`, `effect-engine`, `devices`, `daemon`, `discovery-cli`) + React/Tauri v2 UI.
+- **halo-iro (`v1.1.2`):** 11 Rust crates (`bus-nvapi`, `bus-pawnio`, `bus-hid`, `bus-lamparray`, `bus-ble`, `conflict-guard`, `core-types`, `effect-engine`, `devices`, `daemon`, `discovery-cli`) + React/Tauri v2 UI.
 
 ---
 
