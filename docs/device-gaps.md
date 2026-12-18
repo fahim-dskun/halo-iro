@@ -1,6 +1,6 @@
 # USB device families not yet supported
 
-Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 72 of 268 OpenRGB USB controller families, covering 774 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
+Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 73 of 268 OpenRGB USB controller families, covering 788 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
 
 Each family below has its own wire protocol. Port one at a time from the OpenRGB controller source, test it against captured reports, and gate it behind experimental devices until someone confirms it on hardware.
 
@@ -8,7 +8,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 
 | Family (OpenRGB detector) | Models | Examples |
 | --- | ---: | --- |
-| `RoccatVulcanKeyboardControllers` | 14 | Turtle Beach Vulcan II TKL Pro, Turtle Beach Vulcan II, Turtle Beach Vulcan II TKL … |
 | `GaiZhongGaiKeyboardControllers` | 9 | GaiZhongGai 68+4 PRO, GaiZhongGai 42 PRO, GaiZhongGai LightBoard … |
 | `LogitechWireless` | 9 | Logitech G900 Wireless Gaming Mouse, Logitech G403 Wireless Gaming Mouse, Logitech Powerplay Mat … |
 | `AresonControllers` | 8 | Redragon M901P-KS (Wireless), Redragon M901P-KS, ZET GAMING Edge Air Pro (Wireless) … |

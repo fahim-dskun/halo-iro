@@ -27,5 +27,6 @@ pub mod ported;
 pub mod qmk_via;
 pub mod redragon;
 pub mod registry;
+pub mod roccat_vulcan;
 pub mod thermaltake;
 pub mod virtual_rig;

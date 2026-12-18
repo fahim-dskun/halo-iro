@@ -58,6 +58,10 @@ pub fn discover(
                 crate::evision::EVisionKeyboard::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            crate::roccat_vulcan::DETECTOR => Some(
+                crate::roccat_vulcan::RoccatVulcanKeyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::redragon::DETECTOR => Some(
                 crate::redragon::RedragonMouse::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
