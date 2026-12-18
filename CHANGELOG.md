@@ -16,6 +16,19 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - Logitech G203 Prodigy, G203 Lightsync, G303, G403 HERO, G Pro, G Pro HERO, and G600. Direct color for the logo, and the DPI light where the mouse has one. The G600 does not store the color. The others do, so an unchanged frame is not written again.
 - Logitech G933 headset. Logo and light strip, direct color, nothing stored.
 - Logitech X56 joystick and throttle. One color at full brightness. The stick can store it, so an unchanged color is not written again, and the save command is not sent.
+- ASUS ROG Throne and Throne QI headset stands. 18 LEDs in two reports. The stand stores the color, so an unchanged frame is not written again, and the save command is not sent.
+- ASUS ROG Balteus and Balteus Qi. 15 LEDs. The mat stores the color, so an unchanged frame is not written again, and the save command is not sent.
+- ASUS ROG Ryuo and Ryujin. 12 LEDs on the Ryuo and 5 on the Ryujin. The cooler stores the color, so an unchanged frame is not written again.
+- ASUS ROG Spatha, wired and wireless. Side, scroll wheel, and logo. The mouse stores the color, so an unchanged frame is not written again, and the profile save is not sent.
+- ASUS ROG Strix Evolve. One underglow color, sent as three updates. The mouse stores it, so an unchanged color is not written again.
+- ASUS ROG Ally and Ally X. Four stick LEDs. The handheld stores the color, so an unchanged frame is not written again, and the save command is not sent.
+- ASUS ROG Strix LC. Four direct LEDs. Nothing is saved.
+- ASUS Aura Core. Four static keyboard zones, or 20 direct LEDs on the GA15DH. Nothing is saved. A report that answers neither id is left alone.
+- ASUS ROG Strix SCAR 15 and SCAR 17. Per-key direct color from the 15-inch and 17-inch key tables, ANSI layout. Lid and light-bar zones that depend on the mainboard name are not included. Nothing is saved.
+- ASUS Cerberus Mech. Per-key color on the first profile. The keyboard stores it, so an unchanged frame is not written again.
+- ASUS Sagaris GK1100. One 4-bit color, then static mode. The keyboard stores it, so an unchanged color is not written again.
+- ASUS ROG Strix Claw. The scroll wheel and the logo are on or off. There is no color byte. The mouse stores that state, so an unchanged frame is not written again.
+- ASUS ROG Aura Terminal and ROG Strix LC III. Both use the existing Aura motherboard path. The LC III now gets the same direct-mode setup as the other Aura mainboards.
 
 ### Fixed
 

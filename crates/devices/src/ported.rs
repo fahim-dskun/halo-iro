@@ -213,6 +213,13 @@ pub fn discover(
                 Ok(None) => None,
                 Err(e) => Some(Err(e)),
             },
+            detector if crate::asus_gap::handles(detector) => {
+                match crate::asus_gap::AsusGap::open(api, info, detector, binding.7) {
+                    Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
             crate::asus_keyboard::DETECTOR => {
                 match crate::asus_keyboard::AsusAuraKeyboard::open(api, info, binding.7) {
                     Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),

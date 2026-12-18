@@ -1,6 +1,6 @@
 # USB device families not yet supported
 
-Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 127 of 268 OpenRGB USB controller families, covering 938 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
+Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 141 of 268 OpenRGB USB controller families, covering 959 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
 
 Each family below has its own wire protocol. Port one at a time from the OpenRGB controller source, test it against captured reports, and gate it behind experimental devices until someone confirms it on hardware.
 
@@ -9,7 +9,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | Family (OpenRGB detector) | Models | Examples |
 | --- | ---: | --- |
 | `MSILaptop` | 4 | MSI Laptop Keyboard, MSI GE68HX Keyboard, MSI GE68HX Lightbar … |
-| `AsusAuraUSBHeadsetStand` | 3 | ASUS ROG Throne QI, ASUS ROG Throne, ASUS ROG Throne QI GUNDAM |
 | `DasKeyboardControllers` | 3 | Das Keyboard 5Q RGB, Das Keyboard 4Q RGB, Das Keyboard 5QS RGB |
 | `EVisionV2Keyboards` | 3 | EVision Keyboard 320F:5041, EVision Keyboard 320F:5055, KeebMonkey WK870 |
 | `FnaticStreakKeyboard` | 3 | Fnatic Streak, Fnatic miniStreak, Fnatic Streak65 |
@@ -18,11 +17,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `RealtekBridgeControllers` | 3 | RTL9201, RTL9210, RTL9220 |
 | `RoyuanLegacyKeyboardControllers` | 3 | Epomaker TH80 Pro (USB Cable), Epomaker TH80 Pro (USB Dongle), Attack Shark K86 (USB Cable) |
 | `SinowealthMouse` | 3 | Everest GT-100 RGB, Glorious Model D / D-, Glorious Model O / O- |
-| `AsusAuraCoreLaptopControllers` | 2 | ASUS ROG Strix SCAR 17, ASUS ROG Strix SCAR 15 |
-| `AsusAuraUSBMousemats` | 2 | ASUS ROG Balteus Qi, ASUS ROG Balteus |
-| `AsusAuraUSBRyuoAIO` | 2 | ASUS ROG Ryuo AIO, ASUS ROG Ryujin AIO |
-| `AsusAuraUSBSpatha` | 2 | ASUS ROG Spatha Wired, ASUS ROG Spatha Wireless |
-| `AsusROGAlly` | 2 | ASUS ROG Ally, ASUS ROG Ally X |
 | `CorsairVoidControllers` | 2 | Corsair Void Pro Wireless, Corsair Void Pro USB |
 | `DuckyKeyboardControllers` | 2 | Ducky Shine 7/Ducky One 2 RGB, Ducky One 2 RGB TKL |
 | `EVGAKeyboardControllers` | 2 | EVGA Z15 Keyboard, EVGA Z20 Keyboard |
@@ -54,14 +48,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `AlienwareControllers` | 1 | Dell G Series LED Controller |
 | `AlienwareMonitorControllers` | 1 | Alienware AW3225QF |
 | `AnnePro2Controllers` | 1 | Anne Pro 2 |
-| `AsusAuraCoreControllers` | 1 | ASUS Aura Core |
-| `AsusAuraUSBLiquidCoolers` | 1 | ASUS ROG Strix LC III |
-| `AsusAuraUSBROGStrixLC` | 1 | ASUS ROG Strix LC |
-| `AsusAuraUSBStrixEvolve` | 1 | ASUS ROG Strix Evolve |
-| `AsusAuraUSBTerminal` | 1 | ASUS ROG AURA Terminal |
-| `AsusCerberusMech` | 1 | ASUS Cerberus Mech |
-| `AsusSagarisKeyboard` | 1 | ASUS Sagaris GK1100 |
-| `AsusStrixClaw` | 1 | ASUS ROG Strix Claw |
 | `BloodyB820R` | 1 | Bloody B820R |
 | `ClevoKeyboard8291` | 1 | Clevo Keyboard (ITE 8291) |
 | `ClevoKeyboard829x` | 1 | Clevo Keyboard (ITE 829x) |

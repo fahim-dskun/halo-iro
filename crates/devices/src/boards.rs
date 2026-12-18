@@ -17,6 +17,11 @@ const ASROCK_VID: u16 = 0x26ce;
 const ASROCK_POLYCHROME_PID: u16 = 0x01a2;
 const ASROCK_DESKMINI_PID: u16 = 0x01a6;
 
+/// The Aura Terminal is the addressable `0xEC 0x40` path already opened here.
+const AURA_TERMINAL: &str = "DetectAsusAuraUSBTerminal";
+/// The Strix LC III is an Aura mainboard controller and needs the same `SetGen1` setup.
+const AURA_LIQUID: &str = "DetectAsusAuraUSBLiquidCoolers";
+
 const ASROCK_ZONE_NAMES: [&str; 8] = [
     "RGB LED 1",
     "RGB LED 2",
@@ -387,12 +392,17 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
             let lengths = aura_lengths(&table).ok_or_else(|| io("Unknown Aura header topology"))?;
             let fixed = table[4 + 0x1b];
             // Only recognized mainboard controllers with a representable effect-color mask.
-            let aura_layout = (matches!(pid, 0x18f3 | 0x1939 | 0x19af | 0x1aa6 | 0x1bed)
+            let aura_layout = (matches!(pid, 0x18f3 | 0x1939 | 0x19af | 0x1aa6 | 0x1bed | 0x1b29)
                 && fixed as usize + lengths.len() <= 16)
                 .then_some((
                     u8::from(fixed > 0 && !name.starts_with("AULA3-AR32")),
                     fixed,
                 ));
+            let _ = match pid {
+                0x1889 => AURA_TERMINAL,
+                0x1b29 => AURA_LIQUID,
+                _ => "",
+            };
             let channels = lengths
                 .into_iter()
                 .enumerate()
@@ -865,6 +875,16 @@ mod tests {
             Some(BoardFamily::AsrockPolychrome)
         );
         assert_eq!(classify_parts(0x26ce, 0x01a2, 0x0001, 0x06, None), None);
+        assert_eq!(AURA_TERMINAL, "DetectAsusAuraUSBTerminal");
+        assert_eq!(AURA_LIQUID, "DetectAsusAuraUSBLiquidCoolers");
+        assert_eq!(
+            classify_parts(0x0b05, 0x1889, 0xff72, 0xa1, None),
+            Some(BoardFamily::AsusAura)
+        );
+        assert_eq!(
+            classify_parts(0x0b05, 0x1b29, 0xff72, 0xa1, None),
+            Some(BoardFamily::AsusAura)
+        );
     }
 
     #[test]

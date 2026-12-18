@@ -1,5 +1,6 @@
 pub mod areson;
 pub mod asus_aura_monitor;
+pub mod asus_gap;
 pub mod asus_keyboard;
 pub mod asus_monitor;
 pub mod asus_mouse;
