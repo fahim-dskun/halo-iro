@@ -3,12 +3,12 @@
 </p>
 <p align="center">
   <a href="https://github.com/fahim-dskun/halo-iro/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows_x64-346358?style=flat-square" /></a>
-  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.0"><img alt="Release v1.1" src="https://img.shields.io/badge/Release-v1.1-795D81?style=flat-square" /></a>
+  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.1"><img alt="Release v1.1.1" src="https://img.shields.io/badge/Release-v1.1.1-795D81?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-945B44?style=flat-square" /></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-38567D?style=flat-square" />
 </p>
 
-# halo-iro v1.1
+# halo-iro v1.1.1
 
 halo-iro controls RGB lighting on Windows. You can run one wave across a keyboard, a row of fans and a strip behind your desk, then leave the keyboard a steady white for typing. The background app keeps the lights running when you close the window.
 
@@ -62,7 +62,7 @@ If a strip looks pink when the rest of your setup looks white, select that strip
 | Motherboards, ARGB headers, fans, coolers and strips | The controller determines which zones you can address. Passive splitters mirror the signal. |
 | Graphics cards | Drivers cover selected NVIDIA and AMD boards, including partner designs from MSI, ASUS, Gigabyte, EVGA, Zotac, Palit and PNY. Support depends on the lighting controller and board revision. |
 | DDR4 and DDR5 memory | Supported modules use [PawnIO](https://github.com/namazso/PawnIO). RAM access is optional and requires administrator rights. You can enable it later in Settings. |
-| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75 and the experimental MCHOSE Ace 68 Turbo 16K and Mix 87-III. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
+| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, and the experimental MCHOSE Ace 68 Turbo 16K and Mix 87-III. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
 
 The [device gap list](docs/device-gaps.md) shows the OpenRGB USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 
