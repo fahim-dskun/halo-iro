@@ -4,6 +4,10 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.3 (2026-12-18)
+
+See the [v1.1.3 release notes](docs/release-v1.1.3.md).
+
 ### Added
 
 - Lenovo Legion Y740, Legion 7 Gen 5, Legion 7S Gen 5, Legion 7 Gen 6, and Legion 7S Gen 6. Per-key color, plus the logo, vents, neon, power button, or USB port lights that model has. The keyboard layout is read from the laptop. Nothing is saved. Closing the device returns lighting to the hardware buttons.
@@ -41,6 +45,8 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 ### Fixed
 
 - HyperX Alloy Origins, Origins 60, and Origins 65. LED counts and the Origins blank-key list now match OpenRGB, and the last frame is repeated so direct color stays on. Nothing is saved.
+
+The [device gap list](docs/device-gaps.md) now covers 151 of 268 OpenRGB USB families and 988 of 1124 named models. The next family is Corsair Void. The ASUS ROG Claymore is still the one missing model inside a family halo-iro already handles.
 
 ## 1.1.2 (2026-12-18)
 

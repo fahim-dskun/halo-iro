@@ -3,12 +3,12 @@
 </p>
 <p align="center">
   <a href="https://github.com/fahim-dskun/halo-iro/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows_x64-346358?style=flat-square" /></a>
-  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.2"><img alt="Release v1.1.2" src="https://img.shields.io/badge/Release-v1.1.2-795D81?style=flat-square" /></a>
+  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.3"><img alt="Release v1.1.3" src="https://img.shields.io/badge/Release-v1.1.3-795D81?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-945B44?style=flat-square" /></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-38567D?style=flat-square" />
 </p>
 
-# halo-iro v1.1.2
+# halo-iro v1.1.3
 
 halo-iro controls RGB lighting on Windows. You can run one wave across a keyboard, a row of fans and a strip behind your desk, then leave the keyboard a steady white for typing. The background app keeps the lights running when you close the window.
 
