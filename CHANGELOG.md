@@ -4,6 +4,23 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+### Added
+
+- Lenovo Legion Y740, Legion 7 Gen 5, Legion 7S Gen 5, Legion 7 Gen 6, and Legion 7S Gen 6. Per-key color, plus the logo, vents, neon, power button, or USB port lights that model has. The keyboard layout is read from the laptop. Nothing is saved. Closing the device returns lighting to the hardware buttons.
+- Instant Microelectronics mice sold as Advanced GTA 250, AntEsports GM600, and the two Anko models. One direct color, sent to every DPI slot. Nothing is saved.
+- HyperX Alloy Elite 2, Alloy Elite RGB, Alloy FPS RGB, Alloy Origins Core, Eve 1800, and Origins 2 65. Per-key direct color. The last frame is repeated so the keyboard stays in direct mode. Nothing is saved.
+- HyperX Pulsefire Surge, FPS Pro, Core, Haste, and Raid. Direct color, repeated so the mouse stays in direct mode. Nothing is saved.
+- HyperX Pulsefire Dart, wired and wireless. Scroll wheel and logo. The mouse can store the color, so an unchanged frame is not written again, and the save command is not sent.
+- HyperX QuadCast 2 S. 108 direct LEDs. The microphone can store the color, so an unchanged frame is not written again, and the save command is not sent. Direct color is repeated once a second.
+- Logitech G213, G813, G815, G915, and G915 TKL, including the wired connection and the second receiver. Per-key or five-zone color. These keyboards store the color, so an unchanged frame is not written again.
+- Logitech G203 Prodigy, G203 Lightsync, G303, G403 HERO, G Pro, G Pro HERO, and G600. Direct color for the logo, and the DPI light where the mouse has one. The G600 does not store the color. The others do, so an unchanged frame is not written again.
+- Logitech G933 headset. Logo and light strip, direct color, nothing stored.
+- Logitech X56 joystick and throttle. One color at full brightness. The stick can store it, so an unchanged color is not written again, and the save command is not sent.
+
+### Fixed
+
+- HyperX Alloy Origins, Origins 60, and Origins 65. LED counts and the Origins blank-key list now match OpenRGB, and the last frame is repeated so direct color stays on. Nothing is saved.
+
 ## 1.1.2 (2026-12-18)
 
 See the [v1.1.2 release notes](docs/release-v1.1.2.md).

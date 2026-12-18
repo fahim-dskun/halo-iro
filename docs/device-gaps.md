@@ -1,6 +1,6 @@
 # USB device families not yet supported
 
-Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 98 of 268 OpenRGB USB controller families, covering 888 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
+Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 127 of 268 OpenRGB USB controller families, covering 938 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
 
 Each family below has its own wire protocol. Port one at a time from the OpenRGB controller source, test it against captured reports, and gate it behind experimental devices until someone confirms it on hardware.
 
@@ -8,8 +8,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 
 | Family (OpenRGB detector) | Models | Examples |
 | --- | ---: | --- |
-| `LenovoLegionUSBControllers` | 5 | Lenovo Legion Y740, Lenovo Legion 7 Gen 5, Lenovo Legion 7S Gen 5 … |
-| `InstantMouseControllers` | 4 | Advanced GTA 250 USB Gaming Mouse, AntEsports GM600 USB Gaming Mouse, Anko KM43243952 USB Gaming Mouse … |
 | `MSILaptop` | 4 | MSI Laptop Keyboard, MSI GE68HX Keyboard, MSI GE68HX Lightbar … |
 | `AsusAuraUSBHeadsetStand` | 3 | ASUS ROG Throne QI, ASUS ROG Throne, ASUS ROG Throne QI GUNDAM |
 | `DasKeyboardControllers` | 3 | Das Keyboard 5Q RGB, Das Keyboard 4Q RGB, Das Keyboard 5QS RGB |
@@ -17,8 +15,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `FnaticStreakKeyboard` | 3 | Fnatic Streak, Fnatic miniStreak, Fnatic Streak65 |
 | `GigabyteAorusLaptopBacklightControllers` | 3 | Gigabyte Aorus 17X Backlight, Gigabyte Aorus 15BKF Backlight, Gigabyte Aorus 16X Backlight |
 | `GigabyteAorusLaptopKeyboardControllers` | 3 | Gigabyte Aorus 17X Keyboard, Gigabyte Aorus 15BKF Keyboard, Gigabyte Aorus 16X Keyboard |
-| `HyperXAlloyOrigins60and65` | 3 | HyperX Alloy Origins 65 (HP), HyperX Alloy Origins 60 (HP), HyperX Alloy Origins 60 |
-| `HyperXPulsefireFPSProControllers` | 3 | HyperX Pulsefire Core (HP), HyperX Pulsefire FPS Pro, HyperX Pulsefire Core |
 | `RealtekBridgeControllers` | 3 | RTL9201, RTL9210, RTL9220 |
 | `RoyuanLegacyKeyboardControllers` | 3 | Epomaker TH80 Pro (USB Cable), Epomaker TH80 Pro (USB Dongle), Attack Shark K86 (USB Cable) |
 | `SinowealthMouse` | 3 | Everest GT-100 RGB, Glorious Model D / D-, Glorious Model O / O- |
@@ -34,18 +30,8 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `GMOW_Cable` | 2 | Glorious Model O / O- Wireless, Glorious Model D / D- Wireless |
 | `GMOW_Dongle` | 2 | Glorious Model O / O- Wireless, Glorious Model D / D- Wireless |
 | `GameSirControllers` | 2 | GameSir Nova 2 Lite, GameSir Nova 2 Lite (Wireless) |
-| `HyperXAlloyElite2` | 2 | HyperX Alloy Elite 2 (HP), HyperX Alloy Elite 2 |
-| `HyperXAlloyOrigins` | 2 | HyperX Alloy Origins (HP), HyperX Alloy Origins |
-| `HyperXAlloyOriginsCore` | 2 | HyperX Alloy Origins Core (HP), HyperX Alloy Origins Core |
-| `HyperXPulsefireDartControllers` | 2 | HyperX Pulsefire Dart (Wireless), HyperX Pulsefire Dart (Wired) |
-| `HyperXPulsefireSurgeControllers` | 2 | HyperX Pulsefire Surge (HP), HyperX Pulsefire Surge |
 | `IonicoControllers` | 2 | Ionico Light Bar, Ionico Keyboard |
-| `LogitechKeyboardG815` | 2 | Logitech G813 RGB Mechanical Gaming Keyboard, Logitech G815 RGB Mechanical Gaming Keyboard |
-| `LogitechKeyboardG915` | 2 | Logitech G915 Wireless RGB Mechanical Gaming Keyboard, Logitech G915TKL Wireless RGB Mechanical Gaming Keyboard |
-| `LogitechKeyboardG915Wired` | 2 | Logitech G915 Wireless RGB Mechanical Gaming Keyboard (Wired), Logitech G915TKL Wireless RGB Mechanical Gaming Keyboard (Wired) |
 | `LogitechLightspeedReceiver` | 2 | Logitech Lightspeed Receiver, Logitech G Powerplay Mousepad |
-| `LogitechMouseGPRO` | 2 | Logitech G Pro Gaming Mouse, Logitech G Pro HERO Gaming Mouse |
-| `LogitechX56` | 2 | Logitech X56 Rhino Hotas Joystick, Logitech X56 Rhino Hotas Throttle |
 | `MNTKeyboardControllers` | 2 | MNT Reform Keyboard, MNT Pocket Reform Keyboard |
 | `NZXTKrakenControllers` | 2 | NZXT Kraken X2, NZXT Kraken M2 |
 | `RedSquareKeyroxTKL` | 2 | Red Square Keyrox TKL, Red Square Keyrox TKL V2 |
@@ -101,13 +87,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `HPOmen30LController` | 1 | HP Omen 30L |
 | `HYTEKeyboard` | 1 | HYTE Keeb TKL |
 | `HoltekA070Controllers` | 1 | Holtek USB Gaming Mouse |
-| `HyperXAlloyElite` | 1 | HyperX Alloy Elite RGB |
-| `HyperXAlloyFPS` | 1 | HyperX Alloy FPS RGB |
-| `HyperXEve1800` | 1 | HyperX Eve 1800 (HP) |
-| `HyperXMicrophoneV2Controllers` | 1 | HyperX QuadCast 2 S |
-| `HyperXOrigins2_65` | 1 | HyperX Origins 2 65 (HP) |
-| `HyperXPulsefireHasteControllers` | 1 | HyperX Pulsefire Haste |
-| `HyperXPulsefireRaidControllers` | 1 | HyperX Pulsefire Raid |
 | `JGINYUEInternalUSBController` | 1 | JGINYUE Internal USB Controller |
 | `JGINYUEInternalUSBV2Controller` | 1 | JGINYUE Internal USB ControllerV2 |
 | `KeychronKeyboardControllers` | 1 | Keychron Gaming Keyboard 1 |
@@ -120,15 +99,7 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `LenovoMotherboardControllers` | 1 | Lenovo |
 | `LexipMouseControllers` | 1 | Np93 ALPHA - Gaming Mouse |
 | `LightSaltControllers` | 1 | LightSalt Peripherals |
-| `LogitechG933` | 1 | Logitech G933 Lightsync Headset |
 | `LogitechHIDPP20` | 1 | Logitech HID++ 2.0 |
-| `LogitechKeyboardG213` | 1 | Logitech G213 |
-| `LogitechKeyboardG915Receiver2` | 1 | Logitech G915 Wireless RGB Mechanical Gaming Keyboard (Receiver 2) |
-| `LogitechMouseG203` | 1 | Logitech G203 Prodigy |
-| `LogitechMouseG203L` | 1 | Logitech G203 Lightsync |
-| `LogitechMouseG303` | 1 | Logitech G303 Daedalus Apex |
-| `LogitechMouseG403` | 1 | Logitech G403 HERO |
-| `LogitechMouseG600` | 1 | Logitech G600 Gaming Mouse |
 | `LuxaforControllers` | 1 | Luxafor Flag |
 | `MSI3ZoneControllers` | 1 | MSI 3-Zone Laptop |
 | `MSIClutchGM11Controllers` | 1 | MSI Clutch GM11 controller |

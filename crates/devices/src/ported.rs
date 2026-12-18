@@ -130,6 +130,21 @@ pub fn discover(
                 crate::gai_zhong_gai::GaiZhongGai::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            detector if crate::hyperx::handles(detector) => {
+                match crate::hyperx::Hyperx::open(api, info, detector, binding.7) {
+                    Ok(Some(device)) => Some(Ok(Box::new(device) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(err) => Some(Err(err)),
+                }
+            }
+            crate::instant_mouse::DETECTOR => Some(
+                crate::instant_mouse::InstantMouse::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::lenovo_legion::DETECTOR => Some(
+                crate::lenovo_legion::LenovoLegion::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::lenovo_legion_gen7::DETECTOR => Some(
                 crate::lenovo_legion_gen7::LenovoLegionGen7::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
@@ -138,6 +153,13 @@ pub fn discover(
                 crate::lenovo_4zone::Lenovo4Zone::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            detector if crate::logitech::handles(detector) => {
+                match crate::logitech::Logitech::open(api, info, detector, binding.7) {
+                    Ok(Some(device)) => Some(Ok(Box::new(device) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(err) => Some(Err(err)),
+                }
+            }
             crate::logitech_lightspeed::DETECTOR => Some(
                 crate::logitech_lightspeed::LogitechLightspeed::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
