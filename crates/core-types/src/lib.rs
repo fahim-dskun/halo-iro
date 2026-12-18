@@ -255,6 +255,7 @@ pub enum DeviceBus {
     IntelIgclI2c,
     SmbusPawnIo,
     NetworkWled,
+    Extended,
     VirtualMock,
 }
 
@@ -545,8 +546,35 @@ pub enum DeviceError {
     BusBusy(String),
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HardwareMode {
+    Rainbow,
+    Gradient,
+    Whirling,
+    Breathing,
+    Stacking,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HardwareScene {
+    pub mode: HardwareMode,
+    pub primary: Color,
+    pub secondary: Color,
+    pub brightness: f32,
+    pub speed: f32,
+}
+
 /// Core hardware abstraction implemented by every real or virtual RGB controller.
 pub trait RgbDevice: Send + Sync {
+    fn usb_pair(&self) -> Option<(u16, u16)> {
+        None
+    }
+    fn hardware_capable(&self) -> bool {
+        false
+    }
+    fn play_hardware(&mut self, _scene: HardwareScene) -> Result<bool, DeviceError> {
+        Ok(false)
+    }
     /// Optional volatile controller animation. Unsupported hardware keeps its last frame.
     fn handoff_on_quit(
         &mut self,
@@ -1007,6 +1035,11 @@ pub struct HaloConfig {
     pub auto_updates: bool,
     #[serde(default)]
     pub beta_updates: bool,
+    #[serde(default = "default_true")]
+    pub extended_engine: bool,
+    pub auto_kill_conflicts: bool,
+    pub suppress_startup_conflict_prompt: bool,
+    pub gpu_modes: std::collections::HashMap<String, HardwareMode>,
     #[serde(default)]
     pub onboarding_completed: bool,
     #[serde(default = "default_true")]
@@ -1136,6 +1169,10 @@ impl Default for HaloConfig {
             onboarding_completed: false,
             auto_updates: true,
             beta_updates: false,
+            extended_engine: true,
+            auto_kill_conflicts: false,
+            suppress_startup_conflict_prompt: false,
+            gpu_modes: Default::default(),
             prompt_admin_on_launch: true,
             keep_hardware_animating_on_quit: true,
             experimental_devices: true,
@@ -1175,6 +1212,7 @@ impl Default for HaloConfig {
 impl HaloConfig {
     /// Removing the per-channel entries restores the current hardware defaults.
     pub fn reset_device_defaults(&mut self, key: &str) {
+        self.gpu_modes.remove(key);
         self.mappings.remove(key);
         self.device_overrides.remove(key);
         self.color_calibrations.remove(key);
@@ -1427,4 +1465,18 @@ enabled=true
         let back = HaloConfig::from_toml_str(&raw).expect("deserialize");
         assert_eq!(back.color_calibrations.get("fan::0"), Some(&cal));
     }
+}
+#[test]
+fn startup_choices_round_trip() {
+    let mut c = HaloConfig::default();
+    assert!(c.extended_engine && !c.suppress_startup_conflict_prompt && !c.auto_kill_conflicts);
+    c.auto_kill_conflicts = true;
+    c.suppress_startup_conflict_prompt = true;
+    c.extended_engine = false;
+    let saved: HaloConfig = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+    assert!(
+        saved.auto_kill_conflicts
+            && saved.suppress_startup_conflict_prompt
+            && !saved.extended_engine
+    );
 }

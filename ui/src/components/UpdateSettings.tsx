@@ -25,7 +25,7 @@ export function UpdateSettings({ config, busy, persist }: Props) {
     }
   }
 
-  return <section className="settings-card frosted-panel">
+  return <section className="settings-card settings-updates frosted-panel">
     <h2><Download strokeWidth={1.5}/>Updates</h2>
     {(['auto_updates', 'beta_updates'] as const).map(key =>
       <label key={key} className="flex items-center justify-between gap-3 cursor-pointer">

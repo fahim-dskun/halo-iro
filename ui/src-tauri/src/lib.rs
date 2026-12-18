@@ -42,10 +42,10 @@ async fn connect() -> Result<tokio::net::windows::named_pipe::NamedPipeClient, S
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 if !spawned {
                     // Wait for a previous daemon to fully exit before spawning a
-                    // replacement; force-kill it only if it lingers past 1 second.
+                    // replacement; force-kill it only if it lingers past 4 seconds.
                     let mut guard = DAEMON.lock().await;
                     if let Some(mut child) = guard.take() {
-                        let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
+                        let deadline = tokio::time::Instant::now() + Duration::from_secs(4);
                         loop {
                             match child.try_wait() {
                                 Ok(Some(_)) => break,
@@ -115,6 +115,8 @@ async fn exchange(
     tokio::time::timeout(
         Duration::from_secs(
             if method == "rediscover_devices"
+                || method == "force_close_conflicts"
+                || method == "set_health_option"
                 || method == "save_config"
                 || method == "import_settings"
             {

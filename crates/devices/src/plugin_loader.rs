@@ -104,6 +104,11 @@ impl DevicePluginManifest {
     pub fn pid_u16(&self) -> Option<u16> {
         self.pid.as_deref().and_then(parse_u16_id)
     }
+    pub fn matches_interface(&self, interface: i32, page: u16, usage: u16) -> bool {
+        interface == self.interface.unwrap_or(3)
+            && (self.usage_page.is_none() || self.usage_page_u16() == Some(page))
+            && (self.usage.is_none() || self.usage_u16() == Some(usage))
+    }
     pub fn usage_page_u16(&self) -> Option<u16> {
         self.usage_page.as_deref().and_then(parse_u16_id)
     }

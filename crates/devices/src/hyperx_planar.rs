@@ -262,7 +262,7 @@ pub fn discover(
 
     for info in api.device_list() {
         let (vid, pid) = (info.vendor_id(), info.product_id());
-        if info.interface_number() != 3 || yielded(vid, pid) || seen.contains(&(vid, pid)) {
+        if yielded(vid, pid) || seen.contains(&(vid, pid)) {
             continue;
         }
 
@@ -270,8 +270,11 @@ pub fn discover(
             p.protocol == PluginProtocol::HyperxPlanar
                 && p.vid_u16() == Some(vid)
                 && p.pid_u16() == Some(pid)
+                && p.matches_interface(info.interface_number(), info.usage_page(), info.usage())
         });
-        let builtin = BUILTIN_MODELS.iter().find(|m| (m.vid, m.pid) == (vid, pid));
+        let builtin = BUILTIN_MODELS
+            .iter()
+            .find(|m| info.interface_number() == 3 && (m.vid, m.pid) == (vid, pid));
 
         let (name, vendor, led_count, mode, positions, sync_mode) = if let Some(p) = plugin_match {
             let n = p.led_count();

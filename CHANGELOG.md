@@ -4,6 +4,14 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.4 (beta)
+
+- Added an optional local engine for devices the built-in drivers miss.
+- Added startup checks for lighting apps and Windows Dynamic Lighting. Closing other apps automatically is opt-in.
+- Added onboard effects for supported MSI graphics cards, MSI 800-series header controls and HS80 receiver detection.
+- Split Settings into two columns and added hardware probe details to diagnostics.
+- Updated USB and PCI matches and filtered out several non-lighting interfaces.
+
 ## 1.1.3 (2026-12-18)
 
 See the [v1.1.3 release notes](docs/release-v1.1.3.md).

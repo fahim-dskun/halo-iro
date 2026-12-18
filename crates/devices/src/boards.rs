@@ -53,7 +53,7 @@ enum Protocol {
         zone_offsets: Vec<usize>,
         packet: Vec<u8>,
     },
-    Msi761([(&'static str, u8, u8, usize); 6]),
+    Msi761([(&'static str, u8, u8, usize); 6], Option<[u8; 6]>),
     AsrockPolychrome {
         zones: Vec<AsrockZone>,
         frames: Vec<Vec<Color>>,
@@ -130,9 +130,10 @@ fn legacy_identity(pid: u16, p: &[u8]) -> bool {
         _ => return false,
     };
     p.len() == 64
-        && (p[0] == 0xcc || (matches!(pid, 0x8297 | 0x8950 | 0xa100) && p[0] == 0))
+        && (p[0] == 0xcc || p[0] == 0)
         && p[1] == 1
-        && p[12..].starts_with(prefix)
+        && (p[12..].starts_with(prefix)
+            || (pid == 0x5702 && p[12..].starts_with(b"IT8297-GIGABYTE")))
 }
 
 fn legacy_color(channel: usize, c: Color) -> [u8; 64] {
@@ -375,6 +376,9 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
     }
     let pid = d.product_id();
     let mode = match family {
+        BoardFamily::MsiMysticLight if pid == 0x0076 && d.vendor_id() == MSI_COMMON_VID => {
+            DeviceSyncMode::FullDynamic
+        }
         BoardFamily::MsiMysticLight | BoardFamily::AsrockPolychrome => DeviceSyncMode::StaticOnly,
         BoardFamily::GigabyteLegacy | BoardFamily::AsusAura => DeviceSyncMode::FullDynamic,
     };
@@ -472,7 +476,12 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
         BoardFamily::MsiMysticLight => {
             let mut buf = [0u8; 186];
             buf[0] = 0x52;
-            match h.get_feature_report(&mut buf) {
+            let modern = pid == 0x0076 && d.vendor_id() == MSI_COMMON_VID;
+            match if modern {
+                Ok(0)
+            } else {
+                h.get_feature_report(&mut buf)
+            } {
                 Ok(n) if msi_layout(n, &buf[..n]).is_some() => {
                     let (report_len, zones) = msi_layout(n, &buf[..n])
                         .ok_or_else(|| io("Unsupported MSI Mystic Light report layout"))?;
@@ -502,20 +511,20 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
                     )
                 }
                 _ => {
-                    // Newer Z790/X870/B850 MSI motherboards use 761-byte 0x52 / 0x51 packets.
                     let mut setup = [0u8; 761];
-                    setup[0] = 0x52;
-                    let n = h.get_feature_report(&mut setup).map_err(io)?;
-                    if n < 761 {
+                    setup[0] = if modern { 0x51 } else { 0x52 };
+                    let size = if modern { 500 } else { 761 };
+                    let n = h.get_feature_report(&mut setup[..size]).map_err(io)?;
+                    if (modern && (n < 1 || setup[0] != 0x51)) || (!modern && n < 761) {
                         return Err(io("Unsupported MSI Mystic Light report layout"));
                     }
                     let zone_defs: [(&str, u8, u8, usize); 6] = [
-                        ("JARGB 1", 0x04, 1, 12),
-                        ("JARGB 2", 0x04, 2, 12),
-                        ("JARGB 3", 0x04, 3, 12),
+                        ("JARGB 1", 0x04, 0, 12),
+                        ("JARGB 2", 0x04, 1, 12),
+                        ("JARGB 3", 0x04, 2, 12),
                         ("JAF", 0x08, 0, 12),
                         ("JPIPE 1", 0x06, 0, 8),
-                        ("JRGB 1", 0x06, 0, 1),
+                        ("JRGB 1", 0x02, 0, 1),
                     ];
                     let channels = zone_defs
                         .iter()
@@ -534,7 +543,7 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
                         "MSI",
                         "Mystic Light 761 Motherboard".to_string(),
                         channels,
-                        Protocol::Msi761(zone_defs),
+                        Protocol::Msi761(zone_defs, modern.then_some([0; 6])),
                     )
                 }
             }
@@ -667,7 +676,7 @@ impl RgbDevice for Board {
                 output(h, &p)?;
                 let _ = h.read_timeout(&mut [0; 64], 40);
             }
-            Protocol::Msi761(_) => {}
+            Protocol::Msi761(..) => {}
         }
         Ok(())
     }
@@ -759,24 +768,19 @@ impl RgbDevice for Board {
                 msi_write_zone(packet, offset, colors[0]);
                 h.send_feature_report(&packet[..*report_len]).map_err(io)
             }
-            Protocol::Msi761(defs) => {
+            Protocol::Msi761(defs, sizes) => {
                 let (_, hdr0, hdr1, _) = *defs.get(ch).ok_or(DeviceError::InvalidChannel(ch))?;
                 let count = colors.len().min(240);
-                let mut pkt = vec![0u8; 761];
-                pkt[0] = 0x51;
-                pkt[1] = 0x09;
-                pkt[2] = hdr0;
-                pkt[3] = hdr1;
-                pkt[6] = count as u8;
-                for (slot, c) in pkt[7..]
-                    .as_chunks_mut::<3>()
-                    .0
-                    .iter_mut()
-                    .zip(colors.iter().take(count))
-                {
-                    slot.copy_from_slice(&[c.r, c.g, c.b]);
+                if let Some(previous) = sizes {
+                    if previous[ch] != count as u8 {
+                        let mut next = *previous;
+                        next[ch] = count as u8;
+                        h.send_feature_report(&msi_setup(next)).map_err(io)?;
+                        *previous = next;
+                    }
                 }
-                h.send_feature_report(&pkt).map_err(io)
+                h.send_feature_report(&msi_frame(hdr0, hdr1, colors))
+                    .map_err(io)
             }
             Protocol::AsrockPolychrome { zones, frames } => {
                 if colors.len() != frames[ch].len() {
@@ -818,7 +822,10 @@ pub fn discover(
     for (d, family) in candidates {
         let vid = d.vendor_id();
         let pid = d.product_id();
-        if yielded(vid, pid) || seen_pairs.contains(&(vid, pid)) {
+        if yielded(vid, pid)
+            || claimed.contains(&format!("{vid:04x}:{pid:04x}"))
+            || seen_pairs.contains(&(vid, pid))
+        {
             continue;
         }
         match probe(api, d, family) {
@@ -896,6 +903,10 @@ mod tests {
             p[12..27].copy_from_slice(format!("IT{pid:04X}-GIGABYTE").as_bytes());
             assert!(legacy_identity(pid, &p));
             assert!(!legacy_identity(0x5711, &p));
+            if pid == 0x8297 {
+                p[0] = 0;
+                assert!(legacy_identity(0x5702, &p));
+            }
             assert!(!legacy_identity(pid, &p[..32]));
             p[12] = 0;
             assert!(!legacy_identity(pid, &p));
@@ -979,4 +990,54 @@ mod tests {
         let p = asrock_zone_packet(parsed[0].2, Color::new(10, 20, 30));
         assert_eq!(&p[1..10], &[0x10, 0, 2, 1, 20, 10, 30, 0xe0, 0xff]);
     }
+}
+// Report 0x50 only changes when a zone size changes. Byte 289 stays zero.
+fn msi_setup(sizes: [u8; 6]) -> [u8; 290] {
+    let mut data = [0; 290];
+    data[0] = 0x50;
+    for (i, row) in data[1..289].as_chunks_mut::<16>().0.iter_mut().enumerate() {
+        row[0] = 9;
+        row[14] = 0x94;
+        row[15] = 30;
+        let zone = match i {
+            0..=4 => i,
+            9 => 5,
+            _ => continue,
+        };
+        row[13] = 3;
+        row[14] = if i < 4 { 0x15 } else { 0x95 };
+        row[15] = if sizes[zone] > 0 {
+            sizes[zone]
+        } else if i < 4 {
+            120
+        } else {
+            30
+        };
+    }
+    data
+}
+fn msi_frame(group: u8, index: u8, colors: &[Color]) -> [u8; 761] {
+    let mut data = [0; 761];
+    let count = colors.len().min(240);
+    data[..7].copy_from_slice(&[0x51, 9, group, index, 0, 0, count as u8]);
+    for (dst, c) in data[7..]
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .zip(&colors[..count])
+    {
+        dst.copy_from_slice(&[c.r, c.g, c.b]);
+    }
+    data
+}
+#[test]
+fn msi_0076_volatile_frames() {
+    let setup = msi_setup([12, 34, 56, 12, 8, 1]);
+    assert_eq!(
+        [setup[0], setup[16], setup[32], setup[48], setup[289]],
+        [80, 12, 34, 56, 0]
+    );
+    let frame = msi_frame(4, 0, &[Color { r: 1, g: 2, b: 3 }; 241]);
+    assert_eq!(&frame[..10], &[81, 9, 4, 0, 0, 0, 240, 1, 2, 3]);
+    assert_eq!(frame.len(), 761);
 }

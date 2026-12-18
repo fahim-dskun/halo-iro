@@ -486,6 +486,13 @@ export function App() {
           invoke<SceneProfile[]>('factory_profiles').catch(()=>[]),
         ]);
         if(!active)return;
+        if(!checkedStartup.current){
+          const on=await invoke<boolean>('dynamic_lighting').catch(()=>false);
+          if(!active)return;
+          checkedStartup.current=true;
+          setLighting(on);
+          setPrompt(!next.suppress_startup_conflict_prompt&&(on||found.some(c=>next.conflict_policies?.[c.rule.id]!=='ignore')));
+        }
         setFactoryProfiles(factory);
         setDevices(channels);
         setLightsOn(lights);
@@ -520,7 +527,7 @@ export function App() {
       'update_channel_mapping','set_device_locked','set_device_hidden','reset_device_defaults',
       'reset_device_layout','reset_layout','reset_all_defaults','set_experimental_devices',
       'set_pawnio_opt_in','rediscover_devices','save_config','conflict_policy','import_profile',
-      'set_network_devices','complete_onboarding',
+      'set_network_devices','complete_onboarding','set_health_option',
     ].includes(command)||(command==='set_device_override'&&Boolean(override?.sync_mode));
     const key=String(args.key);
     if(paint)pendingPaint.current.set(key,id);
@@ -1065,6 +1072,46 @@ export function App() {
     }
   }
   const activeConflicts=conflicts.filter(c=>c.policy!=='ignore').length;
+  const [lighting,setLighting]=useState(false);
+  const [prompt,setPrompt]=useState(false);
+  const [closing,setClosing]=useState(false);
+  const [healthIssue,setHealthIssue]=useState('');
+  const checkedStartup=React.useRef(false);
+  const healthDialog=React.useRef<HTMLDialogElement>(null);
+  function option(name:string,enabled:boolean){void persist('set_health_option',{name,enabled})}
+  async function recheck(){
+    try{setLighting(await invoke<boolean>('dynamic_lighting'))}catch(e){setHealthIssue(String(e))}
+  }
+  async function forceClose(){
+    setClosing(true);
+    try{
+      const issues=await invoke<string[]>('force_close_conflicts');
+      setHealthIssue(issues.join(' '));
+      const found=await invoke<DetectedConflict[]>('get_conflicts');
+      setConflicts(found.map(item=>({...item.rule,matched_process:item.matched_process,policy:conflicts.find(c=>c.id===item.rule.id)?.policy})));
+      setDevices(await readChannels());
+    }catch(e){setHealthIssue(String(e))}finally{setClosing(false)}
+  }
+  const showHealth=prompt&&!setup&&(activeConflicts>0||lighting||!!healthIssue);
+  useEffect(()=>{
+    const dialog=healthDialog.current;
+    if(showHealth&&!dialog?.open)dialog?.showModal();
+    if(!showHealth&&dialog?.open)dialog.close();
+  },[showHealth]);
+  const healthControls=config&&<>
+    {activeConflicts>0&&<div className="health-section">
+      <strong>{conflicts.filter(c=>c.policy!=='ignore').map(c=>c.display_name).join(', ')}</strong>
+      <p>These apps can block lighting control. Save your work before closing them. This also stops their lighting services.</p>
+      <button className="hi-action hi-primary" disabled={busy||closing} onClick={()=>void forceClose()}>{closing?'Closing and rescanning...':'Force Close'}</button>
+    </div>}
+    {(!showHealth||activeConflicts>0)&&<label className="health-option"><span>Auto-kill conflicting apps<small>Close detected lighting apps and services at startup.</small></span><input type="checkbox" disabled={busy||closing} checked={!!config.auto_kill_conflicts} onChange={e=>option('auto_kill_conflicts',e.target.checked)}/></label>}
+    {(!showHealth||lighting)&&<div className="health-section">
+      <strong>Windows Dynamic Lighting</strong>
+      {lighting&&<p>Turn off “Use Dynamic Lighting on my devices” under Personalization so Windows doesn't override your colors.</p>}
+      <div className="flex flex-wrap gap-2"><button className="hi-action" onClick={()=>void invoke('open_lighting_settings').catch(e=>setHealthIssue(String(e)))}>Windows Settings</button><button className="hi-action" onClick={()=>void recheck()}>Re-check</button></div>
+    </div>}
+    {healthIssue&&<p role="alert">{healthIssue}</p>}
+  </>;
   useEffect(()=>{
     if(!desktop||!config)return;
     let live=true;
@@ -1315,69 +1362,6 @@ export function App() {
 
             {desktop && config && <UpdateSettings config={config} busy={busy} persist={persist}/>}
 
-            <details className="settings-card settings-collapse frosted-panel">
-              <summary className="settings-summary">
-                <span className="flex items-center gap-2.5"><Cpu size={17}/>Hardware &amp; PawnIO</span>
-                <span className="summary-meta">{pawnIo.driver_installed ? 'Driver ready' : 'Setup'}</span>
-                <ChevronDown size={15} className="chevron"/>
-              </summary>
-              <div className="settings-collapse-body">
-                <button className="hi-action" onClick={openSetup}>Guided Device Setup</button>
-                <label className="flex items-start gap-3 p-3 rounded-xl bg-[var(--field)] cursor-pointer" title="Requires administrator access. Uses signed modules and shares the global SMBus lock.">
-                  <input type="checkbox" checked={pawnIo.user_opted_in} disabled={desktop && (!config || busy)}
-                    onChange={(e) => {
-                      const enabled = e.target.checked;
-                      if (desktop) void persist('set_pawnio_opt_in', { enabled });
-                      else setPawnIo(prev => ({ ...prev, user_opted_in: enabled }));
-                    }}
-                    className="mt-0.5 rounded" />
-                  <span className="text-sm font-medium flex items-center gap-2">
-                    Enable RAM lighting with PawnIO
-                    {pawnIo.user_opted_in && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-                  </span>
-                </label>
-                {desktop && config && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span role="status" title={pawnIo.detail} className={`hi-status-badge ${pawnIo.driver_installed ? 'success' : 'danger'}`}>
-                      Driver: {pawnIo.driver_installed ? 'Installed' : 'Missing'}
-                    </span>
-                    <span role="status" title={pawnModules?.dir} className={`hi-status-badge ${pawnModules === null ? '' : pawnModules.ready ? 'success' : 'warn'}`}>
-                      Modules: {pawnModules === null ? 'Checking…' : pawnModules.ready ? 'Ready' : `Missing (${pawnModules.missing.join(', ')})`}
-                    </span>
-                    {pawnIo.user_opted_in && pawnIo.state === 'not_installed' && <button type="button" className="hi-action hi-primary" onClick={() => void invoke('install_pawnio').catch(e => setError(String(e)))}>Install PawnIO</button>}
-                    {pawnModules !== null && !pawnModules.ready && (
-                      <button type="button" className="hi-action hi-primary" disabled={pawnModulesBusy || busy}
-                        onClick={() => { setPawnModulesBusy(true); void invoke('fetch_pawnio_modules').then(() => { const m = invoke<{ ready: boolean; dir: string; missing: string[] }>('get_pawnio_modules'); void m.then(mm => { if (mm.ready) setPawnModules(mm); }); return m; }).catch(e => setError(String(e))).finally(() => setPawnModulesBusy(false)); }}>
-                        {pawnModulesBusy ? 'Downloading…' : 'Download modules'}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {desktop && config && <label className="flex items-center justify-between gap-3 cursor-pointer" title="Try additional controller revisions, QMK/VIA keyboards, and compatible RAM modules.">
-                  <span className="text-sm">Experimental / unverified devices</span>
-                  <input type="checkbox" checked={config.experimental_devices??true} disabled={busy}
-                    onChange={e=>void persist('set_experimental_devices',{enabled:e.target.checked})}/>
-                </label>}
-                {desktop && config && <label className="flex items-center justify-between gap-3 cursor-pointer" title="Expose controllers to external OpenRGB clients on 127.0.0.1:6742.">
-                  <span className="text-sm">OpenRGB SDK server (127.0.0.1:6742)</span>
-                  <input type="checkbox" checked={config.openrgb_sdk_server??false} disabled={busy}
-                    onChange={e=>void persist('set_openrgb_sdk',{enabled:e.target.checked})}/>
-                </label>}
-              </div>
-            </details>
-
-            <details className="settings-card settings-collapse frosted-panel" open>
-              <summary className="settings-summary"><span>Import, export &amp; backup</span><ChevronDown size={15} className="chevron"/></summary>
-              <div className="settings-collapse-body">
-                <p className="hi-note">Share presets or keep a local backup of your settings. Factory defaults are excluded.</p>
-                <button className="hi-action hi-primary" onClick={()=>{setCalibrationOnly(false);setTransferOpen(true)}}>Manage import / export</button>
-                {desktop&&<label className="hi-action cursor-pointer">Import legacy .orp<input type="file" accept=".orp" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void file.text().then(content=>persist('import_profile',{content,name:file.name.replace(/\.orp$/i,''),apply:true})).catch(e=>setError(String(e)))}}/></label>}
-                {desktop&&<button className="hi-action" disabled={busy} onClick={()=>void persist('rediscover_devices',{}).then(ok=>{if(ok)setProfileStatus('Hardware scan complete.')})}>Rescan hardware</button>}
-              </div>
-            </details>
-          </div>
-
-          <div className="settings-col">
             {desktop && config && (
               <details className="settings-card settings-collapse frosted-panel">
                 <summary className="settings-summary">
@@ -1488,55 +1472,6 @@ export function App() {
               </details>
             )}
 
-            <details className="settings-card settings-collapse frosted-panel" open={activeConflicts > 0}>
-              <summary className="settings-summary">
-                <span className="flex items-center gap-2.5"><ShieldAlert size={17}/>Smart Conflict Guard</span>
-                <span className="summary-meta">{activeConflicts > 0 ? `${activeConflicts} active` : 'Clear'}</span>
-                <ChevronDown size={15} className="chevron"/>
-              </summary>
-              <div className="settings-collapse-body">
-                {desktop && config && conflicts.length === 0 && <p className="hi-note">No matching competing RGB processes detected.</p>}
-                {conflicts.map((item) => (
-                  <div key={item.id} className="rounded-lg p-3 bg-[var(--field)] flex flex-col gap-2.5">
-                    <div>
-                      <div className="text-sm font-medium">{item.display_name}</div>
-                      <div className="text-xs font-mono opacity-70">{item.matched_process} · {item.note}</div>
-                      {desktop && <select aria-label="Device to yield or reclaim" value={pairs[item.id]??''} onChange={e=>setPairs({...pairs,[item.id]:e.target.value})} className="mt-2"><option value="">Select USB device</option>{[...new Map(hid.map(d=>[d.vendor_hex.slice(2)+':'+d.product_hex.slice(2),d])).entries()].map(([pair,d])=><option key={pair} value={pair}>{d.product_name||'USB device'} · {pair}</option>)}</select>}
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {([['pause', 'Pause & Take Over'], ['yield', 'Yield Device'], ['ignore', 'Ignore']] as const).map(([policy, text]) => (
-                        <button key={policy} disabled={busy || (desktop && policy==='yield' && !pairs[item.id])}
-                          onClick={async () => {
-                            if(desktop && !(await persist('conflict_policy',{id:item.id,policy:{pause:'pause_and_take_over',yield:'yield_device',ignore:'ignore'}[policy],pair:pairs[item.id]||null})))return;
-                            setConflicts(prev=>prev.map(c=>c.id===item.id?{...c,policy}:c));
-                          }}
-                          className="hi-action" aria-pressed={item.policy === policy}>
-                          {text}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </details>
-
-            <details className="settings-card settings-collapse frosted-panel">
-              <summary className="settings-summary">
-                <span className="flex items-center gap-2.5"><EyeOff size={17}/>Hidden Devices</span>
-                <span className="summary-meta">{devices.filter(d=>d.hidden).length + room.strips.filter(s=>s.hidden).length} hidden</span>
-                <ChevronDown size={15} className="chevron"/>
-              </summary>
-              <div className="settings-collapse-body">
-                {!devices.some(d=>d.hidden)&&!room.strips.some(s=>s.hidden)&&<p className="hi-note">No hidden devices.</p>}
-                {devices.filter(d=>d.hidden).map(d=><div className="flex justify-between items-center text-sm gap-2" key={channelKey(d)}><DeviceIcon device={d}/><span className="flex-1 truncate">{label(d)}</span>
-                  <button className="hi-action" onClick={()=>hideDevice(d,false)}>Restore</button></div>)}
-                {room.strips.filter(s=>s.hidden).map(s=><div key={s.address} className="flex gap-2 items-center text-sm">
-                  <Bluetooth size={17}/><span className="truncate flex-1">{s.name||s.address}</span>
-                  <button className="hi-action" onClick={()=>manageLight(s.address,false)}>Restore</button>
-                </div>)}
-              </div>
-            </details>
-
             <details className="settings-card settings-collapse frosted-panel">
               <summary className="settings-summary">
                 <span className="flex items-center gap-2.5"><Activity size={17}/>Diagnostics &amp; Reset</span>
@@ -1597,11 +1532,135 @@ export function App() {
               </div>
             </details>
           </div>
+
+          <div className="settings-col">
+            <details className="settings-card settings-collapse frosted-panel" open>
+              <summary className="settings-summary">
+                <span className="flex items-center gap-2.5"><Cpu size={17}/>Hardware &amp; PawnIO</span>
+                <span className="summary-meta">{pawnIo.driver_installed ? 'Driver ready' : 'Setup'}</span>
+                <ChevronDown size={15} className="chevron"/>
+              </summary>
+              <div className="settings-collapse-body">
+                {config && <label className="health-option"><span>Extended Hardware Engine<small>Look for additional devices after the built-in drivers finish.</small></span><input type="checkbox" disabled={busy} checked={config.extended_engine??true} onChange={e=>option("extended_engine",e.target.checked)}/></label>}
+<button className="hi-action" onClick={openSetup}>Guided Device Setup</button>
+                <label className="flex items-start gap-3 p-3 rounded-xl bg-[var(--field)] cursor-pointer" title="Requires administrator access. Uses signed modules and shares the global SMBus lock.">
+                  <input type="checkbox" checked={pawnIo.user_opted_in} disabled={desktop && (!config || busy)}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      if (desktop) void persist('set_pawnio_opt_in', { enabled });
+                      else setPawnIo(prev => ({ ...prev, user_opted_in: enabled }));
+                    }}
+                    className="mt-0.5 rounded" />
+                  <span className="text-sm font-medium flex items-center gap-2">
+                    Enable RAM lighting with PawnIO
+                    {pawnIo.user_opted_in && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                  </span>
+                </label>
+                {desktop && config && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span role="status" title={pawnIo.detail} className={`hi-status-badge ${pawnIo.driver_installed ? 'success' : 'danger'}`}>
+                      Driver: {pawnIo.driver_installed ? 'Installed' : 'Missing'}
+                    </span>
+                    <span role="status" title={pawnModules?.dir} className={`hi-status-badge ${pawnModules === null ? '' : pawnModules.ready ? 'success' : 'warn'}`}>
+                      Modules: {pawnModules === null ? 'Checking…' : pawnModules.ready ? 'Ready' : `Missing (${pawnModules.missing.join(', ')})`}
+                    </span>
+                    {pawnIo.user_opted_in && pawnIo.state === 'not_installed' && <button type="button" className="hi-action hi-primary" onClick={() => void invoke('install_pawnio').catch(e => setError(String(e)))}>Install PawnIO</button>}
+                    {pawnModules !== null && !pawnModules.ready && (
+                      <button type="button" className="hi-action hi-primary" disabled={pawnModulesBusy || busy}
+                        onClick={() => { setPawnModulesBusy(true); void invoke('fetch_pawnio_modules').then(() => { const m = invoke<{ ready: boolean; dir: string; missing: string[] }>('get_pawnio_modules'); void m.then(mm => { if (mm.ready) setPawnModules(mm); }); return m; }).catch(e => setError(String(e))).finally(() => setPawnModulesBusy(false)); }}>
+                        {pawnModulesBusy ? 'Downloading…' : 'Download modules'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {desktop && config && <label className="flex items-center justify-between gap-3 cursor-pointer" title="Try additional controller revisions, QMK/VIA keyboards, and compatible RAM modules.">
+                  <span className="text-sm">Experimental / unverified devices</span>
+                  <input type="checkbox" checked={config.experimental_devices??true} disabled={busy}
+                    onChange={e=>void persist('set_experimental_devices',{enabled:e.target.checked})}/>
+                </label>}
+                {desktop && config && <label className="flex items-center justify-between gap-3 cursor-pointer" title="Expose controllers to local SDK clients on 127.0.0.1:6742.">
+                  <span className="text-sm">Local lighting SDK (127.0.0.1:6742)</span>
+                  <input type="checkbox" checked={config.openrgb_sdk_server??false} disabled={busy}
+                    onChange={e=>void persist('set_openrgb_sdk',{enabled:e.target.checked})}/>
+                </label>}
+              </div>
+            </details>
+            <details className="settings-card settings-collapse frosted-panel" open>
+              <summary className="settings-summary">
+                <span className="flex items-center gap-2.5"><ShieldAlert size={17}/>Smart Conflict Guard</span>
+                <span className="summary-meta">{activeConflicts > 0 ? `${activeConflicts} active` : 'Clear'}</span>
+                <ChevronDown size={15} className="chevron"/>
+              </summary>
+              <div className="settings-collapse-body">
+                {desktop&&config&&<>
+                  {healthControls}
+                  <label className="health-option">Show startup conflict &amp; Dynamic Lighting prompt<input type="checkbox" disabled={busy} checked={!config.suppress_startup_conflict_prompt} onChange={e=>option('suppress_startup_conflict_prompt',!e.target.checked)}/></label>
+                </>}
+                {desktop && config && conflicts.length === 0 && <p className="hi-note">No matching competing RGB processes detected.</p>}
+                {conflicts.map((item) => (
+                  <div key={item.id} className="rounded-lg p-3 bg-[var(--field)] flex flex-col gap-2.5">
+                    <div>
+                      <div className="text-sm font-medium">{item.display_name}</div>
+                      <div className="text-xs font-mono opacity-70">{item.matched_process} · {item.note}</div>
+                      {desktop && <select aria-label="Device to yield or reclaim" value={pairs[item.id]??''} onChange={e=>setPairs({...pairs,[item.id]:e.target.value})} className="mt-2"><option value="">Select USB device</option>{[...new Map(hid.map(d=>[d.vendor_hex.slice(2)+':'+d.product_hex.slice(2),d])).entries()].map(([pair,d])=><option key={pair} value={pair}>{d.product_name||'USB device'} · {pair}</option>)}</select>}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {([['pause', 'Pause & Take Over'], ['yield', 'Yield Device'], ['ignore', 'Ignore']] as const).map(([policy, text]) => (
+                        <button key={policy} disabled={busy || (desktop && policy==='yield' && !pairs[item.id])}
+                          onClick={async () => {
+                            if(desktop && !(await persist('conflict_policy',{id:item.id,policy:{pause:'pause_and_take_over',yield:'yield_device',ignore:'ignore'}[policy],pair:pairs[item.id]||null})))return;
+                            setConflicts(prev=>prev.map(c=>c.id===item.id?{...c,policy}:c));
+                          }}
+                          className="hi-action" aria-pressed={item.policy === policy}>
+                          {text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            <details className="settings-card settings-collapse frosted-panel">
+              <summary className="settings-summary">
+                <span className="flex items-center gap-2.5"><EyeOff size={17}/>Hidden Devices</span>
+                <span className="summary-meta">{devices.filter(d=>d.hidden).length + room.strips.filter(s=>s.hidden).length} hidden</span>
+                <ChevronDown size={15} className="chevron"/>
+              </summary>
+              <div className="settings-collapse-body">
+                {!devices.some(d=>d.hidden)&&!room.strips.some(s=>s.hidden)&&<p className="hi-note">No hidden devices.</p>}
+                {devices.filter(d=>d.hidden).map(d=><div className="flex justify-between items-center text-sm gap-2" key={channelKey(d)}><DeviceIcon device={d}/><span className="flex-1 truncate">{label(d)}</span>
+                  <button className="hi-action" onClick={()=>hideDevice(d,false)}>Restore</button></div>)}
+                {room.strips.filter(s=>s.hidden).map(s=><div key={s.address} className="flex gap-2 items-center text-sm">
+                  <Bluetooth size={17}/><span className="truncate flex-1">{s.name||s.address}</span>
+                  <button className="hi-action" onClick={()=>manageLight(s.address,false)}>Restore</button>
+                </div>)}
+              </div>
+            </details>
+
+            <details className="settings-card settings-collapse frosted-panel" open>
+              <summary className="settings-summary"><span>Import, export &amp; backup</span><ChevronDown size={15} className="chevron"/></summary>
+              <div className="settings-collapse-body">
+                <p className="hi-note">Share presets or keep a local backup of your settings. Factory defaults are excluded.</p>
+                <button className="hi-action hi-primary" onClick={()=>{setCalibrationOnly(false);setTransferOpen(true)}}>Manage import / export</button>
+                {desktop&&<label className="hi-action cursor-pointer">Import legacy .orp<input type="file" accept=".orp" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void file.text().then(content=>persist('import_profile',{content,name:file.name.replace(/\.orp$/i,''),apply:true})).catch(e=>setError(String(e)))}}/></label>}
+                {desktop&&<button className="hi-action" disabled={busy} onClick={()=>void persist('rediscover_devices',{}).then(ok=>{if(ok)setProfileStatus('Hardware scan complete.')})}>Rescan hardware</button>}
+              </div>
+            </details>
+          </div>
         </div>
         </div>}
       </main>
 
       <TransferPanel open={transferOpen} calibrationOnly={calibrationOnly} busy={busy} close={()=>setTransferOpen(false)} onExport={exportData} onImport={importData}/>
+      <dialog ref={healthDialog} className="hi-dialog health-dialog" aria-labelledby="health-title" onClose={()=>setPrompt(false)}>
+        <h2 id="health-title" className="font-display text-xl">Check your lighting controls</h2>
+        {healthControls}
+        <div className="flex items-center justify-between gap-3">
+          <label><input type="checkbox" checked={!!config?.suppress_startup_conflict_prompt} disabled={busy} onChange={e=>option('suppress_startup_conflict_prompt',e.target.checked)}/> Don't show this again</label>
+          <button className="hi-action" onClick={()=>setPrompt(false)}>Continue</button>
+        </div>
+      </dialog>
       <dialog ref={resetDialog} className="hi-dialog" style={{maxWidth:460}} aria-labelledby="reset-heading"
         onCancel={e=>{if(busy)e.preventDefault()}}>
         <h2 id="reset-heading" className="font-display text-xl">Reset all settings?</h2>
@@ -1618,7 +1677,7 @@ export function App() {
       {editing && overlay && (overlay.kind==='menu'?
         <CardMenu p={panel} d={editing} x={overlay.x} y={overlay.y} close={()=>setOverlay(null)}
           open={rename=>openStudio(editing,rename)} reset={()=>resetDevice(editing)}/>:
-        <DeviceStudio key={overlay.key} d={editing} p={panel} rename={overlay.kind==='rename'} error={error} close={()=>setOverlay(null)}>
+        <DeviceStudio hardware={editing.hardware_capable && config && <label className="hardware-picker">Hardware Effect<select value={config.gpu_modes?.[channelKey(editing)]??""} disabled={busy||editing.locked} onChange={e=>void persist("set_gpu_mode",{key:channelKey(editing),mode:e.target.value||null})}><option value="">Live Canvas Sync</option>{["Rainbow","Gradient","Whirling","Breathing","Stacking"].map(name=><option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>} key={overlay.key} d={editing} p={panel} rename={overlay.kind==='rename'} error={error} close={()=>setOverlay(null)}>
           {diagram(editing,true)}
         </DeviceStudio>)}
       {setup && <SetupWizard offerRam={desktop&&!config?.pawnio_opt_in} admin={admin===true} restart={restartAdmin} installStep={installStep} configureRam={configureRam} panel={panel} close={closeSetup} finish={()=>void finishSetup()} error={error}/>}

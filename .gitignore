@@ -46,3 +46,6 @@ __pycache__/
 /Releases/
 /artifacts/
 /staging/
+/engine/
+OpenRGB*.zip
+*.dll

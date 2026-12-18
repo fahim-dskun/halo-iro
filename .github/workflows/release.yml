@@ -34,9 +34,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable release version' }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric package version' }
           "version=$version" >> $env:GITHUB_OUTPUT
-          ./tools/package-release.ps1
+          ./tools/package-release.ps1 -EngineUrl "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
@@ -66,13 +66,14 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $version = $env:RELEASE_VERSION
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable release version' }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric package version' }
           $subject = (($env:COMMIT_MESSAGE -split "`n")[0]).Trim()
           if ($subject -ne "Release halo-iro v$version") { throw "Commit subject must be Release halo-iro v$version" }
           $notes = "docs/release-v$version.md"
           if (-not (Test-Path -LiteralPath $notes)) { throw "Missing $notes" }
           $files = @(Get-ChildItem -File release-files | Select-Object -ExpandProperty FullName)
           if ($files.Count -ne 5) { throw 'Incomplete asset set' }
-          gh release create "v$version" @files --target $env:GITHUB_SHA --title "halo-iro $version" --notes-file $notes --latest
+          $flags = if ($version -eq "1.1.4") { @("--prerelease","--latest=false") } else { @("--latest") }
+          gh release create "v$version" @files --target $env:GITHUB_SHA --title "halo-iro $version" --notes-file $notes @flags
           if ($LASTEXITCODE) { throw 'GitHub release failed' }
           gh release view "v$version" --json url,assets,isDraft,isPrerelease

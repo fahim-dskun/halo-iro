@@ -122,9 +122,9 @@ impl RazerArgb {
             .map_err(|err| DeviceError::TransientIo(format!("Razer addressable: {err}")))?;
         drop(command);
         let color = self.color.lock().map_err(|_| io("device lock poisoned"))?;
-        for row in 0..CHANNELS {
+        for (row, frame) in self.frames.iter().enumerate() {
             color
-                .send_feature_report(&color_frame(row as u8, &self.frames[row]))
+                .send_feature_report(&color_frame(row as u8, frame))
                 .map_err(|err| DeviceError::TransientIo(format!("Razer addressable: {err}")))?;
             thread::sleep(Duration::from_millis(1));
         }

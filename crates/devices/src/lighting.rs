@@ -134,7 +134,9 @@ impl DeviceWorkerHandle {
                     let outcome = match &w.frame {
                         None => WriteOutcome::Available,
                         Some(f) => {
-                            let res = if blackout {
+                            let res = if let Some(s) = w.hardware {
+                                dev.play_hardware(s)
+                            } else if blackout {
                                 dev.write_channel(w.channel, f).map(|()| true)
                             } else if w.static_only {
                                 dev.try_write_static(w.channel, f)
@@ -156,6 +158,7 @@ impl DeviceWorkerHandle {
                                             rev,
                                             blackout,
                                             PlannedWrite {
+                                                hardware: w.hardware,
                                                 static_only: w.static_only,
                                                 key: w.key.clone(),
                                                 device_id: w.device_id.clone(),
@@ -285,6 +288,7 @@ pub struct RenderPlan {
 }
 
 struct PlannedWrite {
+    hardware: Option<halo_core_types::HardwareScene>,
     static_only: bool,
     key: String,
     device_id: String,
@@ -331,6 +335,7 @@ pub struct WriteRecord {
 
 #[derive(Clone, Serialize)]
 pub struct Channel {
+    pub hardware_capable: bool,
     pub is_webhid_peripheral: bool,
     pub channel_id: String,
     pub default_sync_mode: DeviceSyncMode,
@@ -390,6 +395,8 @@ impl StaticAmbient {
 }
 
 pub struct Lighting {
+    hardware_last: HashMap<String, halo_core_types::HardwareScene>,
+    pub native_claims: Vec<String>,
     pub gpu_diagnostics: Vec<String>,
     pub ram_diagnostics: Vec<String>,
     pub loaded_plugins: Vec<crate::plugin_loader::LoadedPluginInfo>,
@@ -544,6 +551,7 @@ impl Lighting {
     /// skips every bus I/O so IPC integration tests can run hermetically
     /// against the virtual test bench without physical RGB hardware.
     fn open_devices(
+        claims: &mut Vec<String>,
         config: &HaloConfig,
         gpu_log: &mut Vec<String>,
         ram_log: &mut Vec<String>,
@@ -555,10 +563,11 @@ impl Lighting {
         }
         let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
         let yielded = |vid: u16, pid: u16| {
-            config
-                .yielded_vid_pids
-                .iter()
-                .any(|pair| pair.eq_ignore_ascii_case(&format!("{vid:04x}:{pid:04x}")))
+            crate::filtered_reason(vid, pid).is_some()
+                || config
+                    .yielded_vid_pids
+                    .iter()
+                    .any(|pair| pair.eq_ignore_ascii_case(&format!("{vid:04x}:{pid:04x}")))
         };
         let mut claimed: Vec<String> = Vec::new();
         if !yielded(0x352d, 0x2383) {
@@ -638,26 +647,55 @@ impl Lighting {
             .yielded_vid_pids
             .iter()
             .cloned()
-            .chain(claimed)
+            .chain(["1b1c:1bf0".into()])
+            .chain(claimed.iter().cloned())
+            .chain(
+                crate::FILTERED
+                    .iter()
+                    .map(|(v, p, _)| format!("{v:04x}:{p:04x}")),
+            )
             .collect();
         if let Ok(arrays) = halo_bus_lamparray::discover(&skip) {
+            claimed.extend(
+                arrays
+                    .iter()
+                    .filter_map(|d| d.usb_pair())
+                    .map(|(v, p)| format!("{v:04x}:{p:04x}")),
+            );
             devices.extend(arrays);
         }
+        *claims = claimed;
         Ok(devices)
     }
 
     pub fn discover(config: HaloConfig) -> Result<Self, String> {
+        Self::discover_with(config, |_, _, _, _| vec![])
+    }
+    pub fn discover_with(
+        config: HaloConfig,
+        extend: impl FnOnce(
+            &HaloConfig,
+            &[String],
+            &[String],
+            &[Box<dyn RgbDevice>],
+        ) -> Vec<Box<dyn RgbDevice>>,
+    ) -> Result<Self, String> {
+        let mut claims = vec![];
         let mut gpu_diagnostics = vec![];
         let mut ram_diagnostics = vec![];
         let (manifests, loaded_plugins, plugin_warnings) =
             crate::plugin_loader::load_user_plugins();
-        let devices = Self::open_devices(
+        let mut devices = Self::open_devices(
+            &mut claims,
             &config,
             &mut gpu_diagnostics,
             &mut ram_diagnostics,
             &manifests,
         )?;
+        let extra = extend(&config, &claims, &gpu_diagnostics, &devices);
+        devices.extend(extra);
         let mut rig = Self::from_devices(config, devices)?;
+        rig.native_claims = claims;
         rig.gpu_diagnostics = gpu_diagnostics;
         rig.ram_diagnostics = ram_diagnostics;
         rig.loaded_plugins = loaded_plugins;
@@ -727,6 +765,7 @@ impl Lighting {
                     _ => mapping.template,
                 };
                 defaults.push(Channel {
+                    hardware_capable: dev.hardware_capable(),
                     is_webhid_peripheral: d.is_webhid_peripheral,
                     channel_id: HaloConfig::mapping_key(&d.id, info.index),
                     default_sync_mode: info.default_sync_mode,
@@ -780,6 +819,8 @@ impl Lighting {
             scene_time: 0.,
             audio: [0.; 8],
             static_ambient: StaticAmbient::default(),
+            native_claims: vec![],
+            hardware_last: Default::default(),
             gpu_diagnostics: vec![],
             ram_diagnostics: vec![],
             loaded_plugins: vec![],
@@ -1120,6 +1161,36 @@ impl Lighting {
             .collect()
     }
 
+    fn hardware_scene(&self, ch: &Channel) -> Option<halo_core_types::HardwareScene> {
+        let m = &ch.mapping;
+        if !ch.hardware_capable
+            || !self.active
+            || self.blackout
+            || m.hidden
+            || !m.enabled
+            || self.identify.is_some()
+            || self.calibration_preview.is_some()
+        {
+            return None;
+        }
+        let mode = *self.config.gpu_modes.get(&ch.channel_id)?;
+        let brightness = self.idle_scale
+            * self.config.brightness
+            * self
+                .config
+                .device_overrides
+                .get(&ch.channel_id)
+                .and_then(|o| o.brightness_override)
+                .unwrap_or(1.);
+        (brightness > 0.).then_some(halo_core_types::HardwareScene {
+            mode,
+            primary: self.config.primary_color,
+            secondary: self.config.secondary_color,
+            brightness,
+            speed: self.config.speed,
+        })
+    }
+
     fn onboard_scene(&self, ch: &Channel) -> Option<halo_core_types::Handoff> {
         use halo_core_types::{EffectSpec, Handoff};
         let m = &ch.mapping;
@@ -1203,6 +1274,15 @@ impl Lighting {
             if d.unavailable() {
                 continue;
             }
+            if self.hardware_scene(ch).is_some() {
+                if !self.config.keep_hardware_animating_on_quit {
+                    let _ = d.write_channel(
+                        m.channel_index,
+                        &[self.config.primary_color.scale(self.config.brightness)],
+                    );
+                }
+                continue;
+            }
             let custom = self.config.device_overrides.get(&ch.channel_id);
             let spec = custom
                 .and_then(|o| o.effect_override.as_ref())
@@ -1265,7 +1345,17 @@ impl Lighting {
                 .identify
                 .as_ref()
                 .is_some_and(|s| s.device_id == m.device_id && s.channel_index == m.channel_index);
-            let (frame, intended) = if m.hidden {
+            let hardware = self.hardware_scene(ch);
+            if hardware.is_some()
+                && hardware.as_ref() == self.hardware_last.get(&key)
+                && self.last.contains_key(&key)
+            {
+                continue;
+            }
+            let (frame, intended) = if let Some(s) = hardware {
+                let c = vec![s.primary.scale(s.brightness)];
+                (Some(c.clone()), Some(c))
+            } else if m.hidden {
                 let off = vec![Color::BLACK; m.led_count];
                 (Some(off.clone()), Some(off))
             } else if self.active || self.identify.is_some() {
@@ -1327,7 +1417,8 @@ impl Lighting {
                         cal.apply_slice(&mut colors);
                     }
                 }
-                let changed = self.last.get(&key) != Some(&colors);
+                let changed =
+                    self.hardware_last.contains_key(&key) || self.last.get(&key) != Some(&colors);
                 if changed {
                     (Some(colors), Some(intended_colors))
                 } else {
@@ -1341,6 +1432,7 @@ impl Lighting {
             };
             if frame.is_some() || self.lamp_names.contains_key(&m.device_id) {
                 writes.push(PlannedWrite {
+                    hardware,
                     static_only: m.sync_mode == Some(DeviceSyncMode::StaticOnly),
                     key,
                     device_id: m.device_id.clone(),
@@ -1437,7 +1529,9 @@ impl Lighting {
                     Some(d) => match &w.frame {
                         None => WriteOutcome::Available,
                         Some(f) => {
-                            let result = if blackout {
+                            let result = if let Some(s) = w.hardware {
+                                d.play_hardware(s)
+                            } else if blackout {
                                 d.write_channel(w.channel, f).map(|()| true)
                             } else if w.static_only {
                                 d.try_write_static(w.channel, f)
@@ -1508,6 +1602,11 @@ impl Lighting {
             self.unavailable.remove(&w.device_id);
             match outcome {
                 WriteOutcome::Sent => {
+                    if let Some(s) = w.hardware {
+                        self.hardware_last.insert(w.key.clone(), s);
+                    } else {
+                        self.hardware_last.remove(&w.key);
+                    }
                     self.clear_hidden.remove(&w.key);
                     self.transient_streaks.remove(&w.device_id);
                     if self.failed.is_empty()

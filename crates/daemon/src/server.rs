@@ -1,9 +1,18 @@
 #[cfg(windows)]
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let rig = std::sync::Arc::new(std::sync::Mutex::new(
-        crate::commands::load_config().and_then(halo_devices::lighting::Lighting::discover),
+        crate::commands::load_config().and_then(|cfg| {
+            if cfg.auto_kill_conflicts && std::env::var_os("HALO_IRO_FORCE_VIRTUAL_RIG").is_none() {
+                for issue in halo_conflict_guard::force_close() {
+                    eprintln!("{issue}")
+                }
+            }
+            crate::engine::discover(cfg)
+        }),
     ));
-    run_with(halo_core_types::ipc::PIPE, rig).await
+    let result = run_with(halo_core_types::ipc::PIPE, rig).await;
+    crate::engine::stop();
+    result
 }
 
 /// Run the Named Pipe IPC server plus the 60 FPS render loop on `pipe_name`
@@ -42,6 +51,9 @@ pub async fn run_with(
     let started = std::time::Instant::now();
     let (stop, done) = std::sync::mpsc::channel::<()>();
     let stopping = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if pipe_name == halo_core_types::ipc::PIPE {
+        crate::engine::watch(rig.clone(), stopping.clone());
+    }
     let render_stop = stopping.clone();
     // Time-of-day scheduler + idle auto-blackout watcher. Both are pure,
     // testable state machines (crate::scheduler / crate::idle) driven by
@@ -285,6 +297,11 @@ pub async fn run_with(
         if let Some(mut lighting) = retired {
             lighting.finish_quit()
         }
+    }
+    if pipe_name == halo_core_types::ipc::PIPE {
+        crate::engine::STOPPING.store(true, std::sync::atomic::Ordering::Release);
+        let _lock = crate::engine::RESCAN.lock();
+        crate::engine::stop();
     }
     Ok(())
 }

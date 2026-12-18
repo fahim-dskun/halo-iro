@@ -143,7 +143,7 @@ struct Device {
     descriptor: DeviceDescriptor,
 }
 fn candidate(vid: u16, pid: u16, iface: i32, page: u16, usage: u16) -> bool {
-    if (vid, pid) == (0x1532, 0x00bf) {
+    if crate::filtered_reason(vid, pid).is_some() {
         return false;
     }
     if (vid, pid) == (0x1532, 0x0f1f) {

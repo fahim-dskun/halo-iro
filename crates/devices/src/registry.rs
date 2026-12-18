@@ -66,6 +66,12 @@ pub fn hid_binding(
     page: u16,
     usage: u16,
 ) -> Option<&'static crate::generated_ids::HidId> {
+    if (vid, pid) == (0x1b1c, 0x1bf0) && (interface != 1 || page != 0xff42) {
+        return None;
+    }
+    if crate::filtered_reason(vid, pid).is_some() {
+        return None;
+    }
     let matches = |k: i32, v: i32| k == -1 || k == v;
     crate::generated_ids::HID
         .iter()

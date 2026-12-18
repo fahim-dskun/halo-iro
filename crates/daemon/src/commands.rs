@@ -9,6 +9,10 @@ use std::io;
 use std::sync::Mutex;
 
 pub fn rediscover(state: &Rig, c: HaloConfig) -> Result<(), String> {
+    let _guard = crate::engine::RESCAN.lock().map_err(|e| e.to_string())?;
+    if crate::engine::STOPPING.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("Shutting down".into());
+    }
     let old = {
         let mut rig = state.lock().map_err(|e| e.to_string())?;
         std::mem::replace(&mut *rig, Err("Refreshing hardware".into()))
@@ -16,7 +20,8 @@ pub fn rediscover(state: &Rig, c: HaloConfig) -> Result<(), String> {
     if let Ok(mut old) = old {
         old.retire();
     }
-    let mut next = Lighting::discover(c);
+    crate::engine::stop();
+    let mut next = crate::engine::discover(c);
     if let Ok(r) = next.as_mut() {
         r.enable();
     }
@@ -63,6 +68,65 @@ pub fn dispatch(r: &Rig, method: &str, p: &Value) -> Result<Value, String> {
                 Ok(())
             })?;
             json!(cfg)
+        }
+        "set_health_option" => {
+            let name: String = arg(p, "name")?;
+            let enabled: bool = arg(p, "enabled")?;
+            let cfg = change_config(|c| {
+                match name.as_str() {
+                    "extended_engine" => c.extended_engine = enabled,
+                    "auto_kill_conflicts" => c.auto_kill_conflicts = enabled,
+                    "suppress_startup_conflict_prompt" => {
+                        c.suppress_startup_conflict_prompt = enabled
+                    }
+                    _ => return Err(io::Error::other("Unknown setting")),
+                }
+                Ok(())
+            })?;
+            if name == "extended_engine" {
+                rediscover(r, cfg.clone())?
+            } else {
+                with_rig(r, |s| {
+                    s.config.auto_kill_conflicts = cfg.auto_kill_conflicts;
+                    s.config.suppress_startup_conflict_prompt =
+                        cfg.suppress_startup_conflict_prompt;
+                    Ok(())
+                })?
+            }
+            json!(cfg)
+        }
+        "set_gpu_mode" => {
+            let key: String = arg(p, "key")?;
+            let mode: Option<halo_core_types::HardwareMode> = arg(p, "mode")?;
+            if !with_rig(r, |s| {
+                Ok(s.channels
+                    .iter()
+                    .any(|x| x.channel_id == key && x.hardware_capable && !x.mapping.locked))
+            })? {
+                return Err("Hardware effects unavailable on this channel".into());
+            }
+            let cfg = change_config(|c| {
+                if let Some(mode) = mode {
+                    c.gpu_modes.insert(key, mode);
+                } else {
+                    c.gpu_modes.remove(&key);
+                }
+                Ok(())
+            })?;
+            with_rig(r, |s| {
+                s.config.gpu_modes.clone_from(&cfg.gpu_modes);
+                Ok(())
+            })?;
+            json!(cfg)
+        }
+        "dynamic_lighting" => json!(dynamic(&get_hid_devices().unwrap_or_default())),
+        "force_close_conflicts" => {
+            if std::env::var_os("HALO_IRO_FORCE_VIRTUAL_RIG").is_some() {
+                return Err("Unavailable in demo mode".into());
+            }
+            let errors = halo_conflict_guard::force_close();
+            rediscover(r, load_config()?)?;
+            json!(errors)
         }
         "set_experimental_devices" => {
             let enabled: bool = arg(p, "enabled")?;
@@ -216,7 +280,7 @@ pub fn dispatch(r: &Rig, method: &str, p: &Value) -> Result<Value, String> {
         "get_conflicts" => json!(get_conflicts()),
         "get_hid_devices" => json!(get_hid_devices()?),
         "unavailable_lamps" => json!(unavailable_lamps(r)?),
-        "export_report" => json!(export_report()?),
+        "export_report" => json!(export_report(r)?),
         "export_diagnostics" => json!(export_diagnostics(r)?),
         "discover_network_lights" => json!(halo_devices::network::discover_lan_targets()),
         "get_loaded_plugins" => with_rig(r, |s| {
@@ -496,6 +560,9 @@ pub fn dispatch(r: &Rig, method: &str, p: &Value) -> Result<Value, String> {
                                     o.effect_override = old.effect_override.clone();
                                 }
                             }
+                        }
+                        if matches!(o.effect_override, Some(EffectSpec::CustomLeds { .. })) {
+                            c.gpu_modes.remove(&key);
                         }
                         c.device_overrides.insert(key, o);
                     }
@@ -880,13 +947,13 @@ fn open_lighting_settings() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn export_report() -> Result<String, String> {
+fn export_report(r: &Rig) -> Result<String, String> {
     let all = get_hid_devices()?;
     let path = std::path::PathBuf::from(std::env::var_os("APPDATA").ok_or("APPDATA unavailable")?)
         .join("halo-iro");
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     let path = path.join("hardware-report.json");
-    let report = serde_json::json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
+    let report = serde_json::json!({"hardware":hardware(r,&all),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "nvapi_driver_present":halo_bus_nvapi::NvApiBridge::is_driver_present(),"pawnio":probe_status(load_config()?.pawnio_opt_in),
         "detected_conflicts":scan_running_conflicts(),"all_hid_interface_count":all.len(),
         "known_lighting_hid_interfaces":all.iter().filter(|d|d.known_lighting_family.is_some()).collect::<Vec<_>>(),"all_hid_interfaces":all});
@@ -930,7 +997,7 @@ fn export_diagnostics(r: &Rig) -> Result<Value, String> {
         ),
     };
     Ok(json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "hardware":hardware(r,&get_hid_devices().unwrap_or_default()),"version": env!("CARGO_PKG_VERSION"),
         "config": config,
         "channels": channels,
         "pawnio": probe_status(config.pawnio_opt_in),
@@ -946,6 +1013,16 @@ fn export_diagnostics(r: &Rig) -> Result<Value, String> {
 fn get_hid_devices() -> Result<Vec<DiscoveredHidInterface>, String> {
     let mut list = enumerate_hid_devices().map_err(|e| e.to_string())?;
     for h in &mut list {
+        if halo_devices::filtered_reason(h.vendor_id, h.product_id).is_some() {
+            h.known_lighting_family = None;
+            continue;
+        }
+        if (h.vendor_id, h.product_id) == (0x1b1c, 0x0a6b)
+            && halo_devices::bragi::candidate(h.interface_number, h.usage_page)
+        {
+            h.known_lighting_family = Some("Corsair wireless headset receiver".into());
+            continue;
+        }
         if let Some(name) = halo_devices::registry::hid(
             h.vendor_id,
             h.product_id,
@@ -1179,4 +1256,62 @@ fn parse_imported_profile(
 #[cfg(not(windows))]
 fn close_processes_gracefully(_pids: &[u32]) -> Result<(), String> {
     Ok(())
+}
+
+fn lighting_state(build: u32, setting: Option<u32>, lamps: bool) -> bool {
+    build >= 22000 && setting.map_or(lamps, |n| n == 1)
+}
+fn dynamic(all: &[DiscoveredHidInterface]) -> bool {
+    #[cfg(windows)]
+    let (build, setting) = {
+        use winreg::{
+            enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+            RegKey,
+        };
+        let build = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+            .ok()
+            .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber").ok())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or_default();
+        let setting = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Lighting")
+            .ok()
+            .and_then(|k| k.get_value::<u32, _>("AmbientLightingEnabled").ok());
+        (build, setting)
+    };
+    #[cfg(not(windows))]
+    let (build, setting) = (0, None);
+    lighting_state(build, setting, all.iter().any(|h| h.usage_page == 0x59))
+}
+fn hardware(r: &Rig, all: &[DiscoveredHidInterface]) -> Value {
+    let mut data = json!({"engine":crate::engine::status(),"AmbientLightingEnabled":dynamic(all)});
+    if let Ok(guard) = r.lock() {
+        if let Ok(s) = guard.as_ref() {
+            data["gpu_probes"] = json!(s.gpu_diagnostics);
+            data["ram_probes"] = json!(s.ram_diagnostics);
+            data["devices"]=json!(s.channels.iter().map(|ch|json!({"id":ch.channel_id,"name":ch.hardware_label,"bus":ch.bus,"tier":if ch.bus=="Extended"{2}else{1},"status":if ch.requires_pawnio&&!s.config.pawnio_opt_in{"needs_admin_or_pawnio"}else{"active"}})).collect::<Vec<_>>());
+            data["interfaces"]=json!(all.iter().map(|h|{
+ let pair=format!("{:04x}:{:04x}",h.vendor_id,h.product_id);
+ let (status,reason)=if (h.vendor_id,h.product_id)==(0x1b1c,0x1bf0)&& (h.interface_number!=1||h.usage_page!=0xff42||!h.product_name.as_ref().is_some_and(|n|n.to_lowercase().contains("m75"))){("non_rgb_filtered","Virtual iCUE interface")}else if let Some(reason)=halo_devices::filtered_reason(h.vendor_id,h.product_id){("non_rgb_filtered",reason)}
+ else if s.native_claims.contains(&pair){("active","Native USB or LampArray driver")}
+ else if s.config.yielded_vid_pids.iter().any(|p|p.eq_ignore_ascii_case(&pair)){("blocked_by_conflict","USB control yielded to another app")}
+ else if h.known_lighting_family.is_some(){("probe_failed","Known family, no matching native controller opened")}
+ else{("no_driver","No matching native driver")};
+ json!({"id":pair,"interface":h.interface_number,"status":status,"reason":reason})
+ }).collect::<Vec<_>>());
+        }
+    }
+    data
+}
+#[test]
+fn lighting_defaults_and_diagnostic_fields() {
+    assert!(!lighting_state(19045, Some(1), true));
+    assert!(lighting_state(22621, None, true));
+    assert!(!lighting_state(22621, Some(0), true));
+    assert!(lighting_state(22621, Some(1), false));
+    assert!(!lighting_state(22621, None, false));
+    let report = hardware(&Mutex::new(Err("offline".into())), &[]);
+    assert!(report["AmbientLightingEnabled"].is_boolean());
+    assert!(report["engine"].is_object());
 }

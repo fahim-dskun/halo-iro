@@ -274,12 +274,13 @@ pub fn discover_configured(
         for addr in 0x70..=0x76 {
             match EneRamDriver::probe(bus.clone(), addr) {
                 Ok(Some(d)) => {
+                    diagnostics.push(format!("ENE {addr:#x}: active"));
                     if seen_ids.insert(d.descriptor().id.clone()) {
                         devices.push(Box::new(d));
                     }
                 }
                 Err(e) => diagnostics.push(format!("ENE {addr:#x}: {e}")),
-                _ => (),
+                _ => diagnostics.push(format!("ENE {addr:#x}: no match")),
             }
         }
         if asus_board && experimental {

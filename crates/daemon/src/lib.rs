@@ -5,6 +5,7 @@
 //! (`server::run_with`) on a throwaway pipe instance.
 pub mod ambient;
 pub mod commands;
+mod engine;
 pub mod idle;
 pub mod openrgb_sdk;
 pub mod power;

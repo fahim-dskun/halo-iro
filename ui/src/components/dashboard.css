@@ -787,3 +787,14 @@
   .calibration-layout { grid-template-columns: minmax(0, 1fr); }
   .calibration-compare { grid-template-columns: minmax(0, 1fr); }
 }
+.settings-layout { width: min(100%, 1360px); margin-inline:auto; gap: 14px; scrollbar-gutter:stable; }
+.settings-col { gap: 12px; }
+.settings-layout .settings-card { min-width:0; overflow-wrap:anywhere; }
+.settings-updates label,.health-option { display:flex; align-items:center; justify-content:space-between; gap:14px; font-size:14px; cursor:pointer; }
+.health-option small,.health-section p {display:block;opacity:.76;font-size:13px;line-height:1.45;}
+.health-section,.hardware-picker {display:grid;gap:8px;background:var(--field);border-radius:14px;padding:12px;font-size:14px;}
+.health-section {justify-items:start}
+.health-dialog { width:min(460px,92vw);max-height:85dvh;overflow:auto;font-size:14px; }
+.health-dialog[open] {display:grid;gap:16px}
+.hardware-picker select {color:inherit;background:var(--field);border-radius:8px;padding:6px;}
+@media (min-width:881px) {.settings-layout {grid-template-columns:repeat(2,minmax(0,1fr));}}

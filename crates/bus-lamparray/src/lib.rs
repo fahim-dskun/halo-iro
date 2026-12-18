@@ -59,6 +59,12 @@ mod native {
         descriptor: DeviceDescriptor,
     }
     impl RgbDevice for Array {
+        fn usb_pair(&self) -> Option<(u16, u16)> {
+            Some((
+                self.handle.HardwareVendorId().ok()?,
+                self.handle.HardwareProductId().ok()?,
+            ))
+        }
         fn category(&self) -> Option<halo_core_types::DeviceCategory> {
             Some(self.category)
         }

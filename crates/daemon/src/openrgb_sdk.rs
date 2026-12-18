@@ -560,6 +560,27 @@ pub fn spawn(rig: Arc<Rig>, enabled: Arc<AtomicBool>, stopping: Arc<AtomicBool>)
 }
 
 #[cfg(test)]
+pub(crate) fn sdk_fixture() -> Vec<u8> {
+    encode_controller_data(
+        &ControllerView {
+            device_id: "sample".into(),
+            name: "Sample keyboard".into(),
+            vendor: "Example".into(),
+            device_type: 5,
+            bus_label: "USB".into(),
+            zones: vec![ZoneView {
+                channel_index: 0,
+                name: "Keys".into(),
+                led_count: 12,
+                leds_max: 12,
+                colors: vec![Color::BLACK; 12],
+            }],
+        },
+        1,
+    )
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

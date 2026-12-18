@@ -58,6 +58,7 @@ export interface ChannelMapping {
   locked?: boolean;
   is_webhid_peripheral?: boolean;
   hardware_label: string;
+  hardware_capable?: boolean;
   max_led_count?: number;
   resizable?: boolean;
   scale?: number;

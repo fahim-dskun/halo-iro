@@ -6,6 +6,7 @@ pub mod asus_monitor;
 pub mod asus_mouse;
 pub mod bloody_mouse;
 mod boards;
+pub mod bragi;
 pub mod cherry;
 pub mod cooler_master_argb_gen2;
 pub mod cooler_master_gd160;
@@ -71,3 +72,21 @@ pub mod royuan_legacy;
 pub mod sinowealth_mouse;
 pub mod thermaltake;
 pub mod virtual_rig;
+pub const FILTERED: &[(u16, u16, &str)] = &[
+    (0x1532, 0x00b7, "DeathAdder V3 Pro without RGB"),
+    (0x1532, 0x00bf, "DeathAdder V4 Pro without RGB"),
+    (0x0416, 0x5302, "Thermalright LCD"),
+];
+pub fn filtered_reason(v: u16, p: u16) -> Option<&'static str> {
+    FILTERED
+        .iter()
+        .find(|&&(a, b, _)| (a, b) == (v, p))
+        .map(|x| x.2)
+}
+#[test]
+fn excludes_non_lighting_interfaces() {
+    for (v, p) in [(0x1532, 0xb7), (0x1532, 0xbf), (0x416, 0x5302)] {
+        assert!(filtered_reason(v, p).is_some())
+    }
+    assert_eq!(filtered_reason(0x416, 0x8001), None);
+}

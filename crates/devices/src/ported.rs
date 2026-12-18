@@ -17,6 +17,18 @@ pub fn discover(
         if yielded(vid, pid) || claimed.contains(&pair) || opened.contains(&pair) {
             continue;
         }
+        if (vid, pid) == (0x1b1c, 0x1bf0)
+            && !info
+                .product_string()
+                .is_some_and(|name| name.to_ascii_lowercase().contains("m75"))
+        {
+            continue;
+        }
+        if let Some(headset) = crate::bragi::Headset::open(api, info) {
+            claimed.push(pair);
+            devices.push(Box::new(headset));
+            continue;
+        }
         let Some(binding) = crate::registry::hid_binding(
             vid,
             pid,
@@ -250,7 +262,7 @@ pub fn discover(
                     Err(e) => Some(Err(e)),
                 }
             }
-            crate::royuan_legacy::DETECTOR => {
+            crate::royuan_legacy::DETECTOR | crate::royuan_legacy::K86 => {
                 match crate::royuan_legacy::RoyuanLegacy::open(api, info, binding.7) {
                     Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
                     Ok(None) => None,

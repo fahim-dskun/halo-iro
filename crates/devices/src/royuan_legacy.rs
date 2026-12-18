@@ -43,6 +43,7 @@ fn color_packet(color: Color) -> [u8; 65] {
     packet
 }
 
+pub const K86: &str = "DetectRoyuanK86KeyboardControllers";
 pub struct RoyuanLegacy {
     descriptor: DeviceDescriptor,
     positions: Vec<Point2D>,
@@ -138,7 +139,7 @@ mod tests {
     fn every_catalog_row_maps() {
         let found: Vec<_> = crate::generated_ids::HID
             .iter()
-            .filter(|row| row.6 == DETECTOR)
+            .filter(|row| matches!(row.6, DETECTOR | K86))
             .collect();
         assert_eq!(found.len(), 3);
         for row in found {

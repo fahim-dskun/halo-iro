@@ -33,6 +33,15 @@ pub struct DiscoveredHidInterface {
 
 /// Classify well-known RGB vendor IDs (zero writes; read-only identification).
 pub fn classify_vendor(vid: u16, pid: u16) -> Option<String> {
+    if matches!(
+        (vid, pid),
+        (0x1532, 0x00b7 | 0x00bf) | (0x0416, 0x5302) | (0x1b1c, 0x1bf0)
+    ) {
+        return None;
+    }
+    if (vid, pid) == (0x0416, 0x8001) {
+        return Some("Thermalright LED controller".into());
+    }
     match vid {
         0x048D => match pid {
             0x5711 | 0x5702 | 0x8297 => Some("Gigabyte ITE RGB Fusion / ARGB_V2 Controller".into()),

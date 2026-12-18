@@ -44,6 +44,7 @@ const AMD_VENDOR_ID: u16 = 0x1002;
 
 #[derive(Default)]
 struct Cadence {
+    hardware: Option<halo_core_types::HardwareScene>,
     next: Option<Instant>,
     sent: Option<Vec<Color>>,
     failures: u8,
@@ -459,6 +460,30 @@ impl<T: GpuI2cTransport + Clone> GpuDriver<T> {
 }
 
 impl<T: GpuI2cTransport> RgbDevice for GpuDriver<T> {
+    fn hardware_capable(&self) -> bool {
+        matches!(self.protocol, GpuProtocol::Msi(_))
+            && self.descriptor.channels[0].default_led_count == 1
+    }
+    fn play_hardware(
+        &mut self,
+        scene: halo_core_types::HardwareScene,
+    ) -> Result<bool, DeviceError> {
+        let GpuProtocol::Msi(msi) = self.protocol else {
+            return Err(DeviceError::Io("Unsupported GPU mode".into()));
+        };
+        if self.cadence.hardware == Some(scene) {
+            return Ok(true);
+        }
+        if self.cadence.next.is_some_and(|t| t > Instant::now()) {
+            return Ok(false);
+        }
+        self.cadence.next = Some(Instant::now() + self.frame_interval());
+        self.cadence.sent = None;
+        self.cadence.hardware = None;
+        msi.animate(&mut self.bus, self.index, scene)?;
+        self.cadence.hardware = Some(scene);
+        Ok(true)
+    }
     fn handoff_on_quit(
         &mut self,
         effect: &EffectSpec,
@@ -546,6 +571,7 @@ impl<T: GpuI2cTransport> GpuDriver<T> {
             self.cadence.failures = 0;
         }
         self.cadence.next = Some(now + self.frame_interval());
+        self.cadence.hardware = None;
         match self.transmit(i, leds) {
             Ok(()) => {
                 self.cadence.sent = Some(leds.to_vec());
@@ -684,8 +710,12 @@ pub fn detect_configured(log: &mut Vec<String>, experimental: bool) -> Vec<Box<d
             log.push(format!("NVAPI: {e}"));
         }
     }
-    if let Ok(amd) = AmdSession::open() {
-        amd::detect_amd_gpus(&amd, log, &mut devices);
+    match AmdSession::open() {
+        Ok(amd) => {
+            log.push(format!("AMD ADL: {} adapters", amd.gpus.len()));
+            amd::detect_amd_gpus(&amd, log, &mut devices)
+        }
+        Err(err) => log.push(format!("AMD ADL: {err:?}")),
     }
     devices
 }
@@ -992,6 +1022,42 @@ mod tests {
         assert!(driver.bus.events.iter().all(|(_, _, w)| w.is_none()));
     }
 
+    #[test]
+    fn msi_hardware_uses_unscaled_palette_and_never_saves() {
+        use halo_core_types::{HardwareMode::*, HardwareScene};
+        for ite9 in [false, true] {
+            for (mode, id) in [
+                (Rainbow, 8),
+                (Gradient, 9),
+                (Whirling, 15),
+                (Breathing, 4),
+                (Stacking, 13),
+            ] {
+                let mut bus = MockBus::default();
+                let m = msi::MsiController { addr: 0x68, ite9 };
+                m.animate(
+                    &mut bus,
+                    0,
+                    HardwareScene {
+                        mode,
+                        primary: Color::new(240, 100, 10),
+                        secondary: Color::WHITE,
+                        brightness: 0.4,
+                        speed: 1.,
+                    },
+                )
+                .unwrap();
+                assert!(bus.events.iter().all(|(_, r, _)| r != &[0x3f]));
+                for (reg, value) in [(0x30, 240), (0x36, 40), (0x22, id)] {
+                    assert!(bus.events.contains(&(0x68, vec![reg], Some(vec![value]))));
+                }
+                bus.events.clear();
+                m.apply_color(&mut bus, 0, Color::new(60, 30, 10), true)
+                    .unwrap();
+                assert!(bus.events.contains(&(0x68, vec![0x36], Some(vec![100]))));
+            }
+        }
+    }
     #[test]
     fn paced_suprim_recovers_on_next_tick_and_deduplicates() {
         let mut bus = MockBus::default();

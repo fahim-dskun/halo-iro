@@ -3,12 +3,14 @@
 </p>
 <p align="center">
   <a href="https://github.com/fahim-dskun/halo-iro/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows_x64-346358?style=flat-square" /></a>
-  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.3"><img alt="Release v1.1.3" src="https://img.shields.io/badge/Release-v1.1.3-795D81?style=flat-square" /></a>
+  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.4"><img alt="Release v1.1.4" src="https://img.shields.io/badge/Release-v1.1.4-795D81?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-945B44?style=flat-square" /></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-38567D?style=flat-square" />
 </p>
 
-# halo-iro v1.1.3
+# halo-iro v1.1.4 (beta)
+
+To try this build, turn on **Opt-in for beta updates** under **Settings > Updates**. Stable users stay on the regular release channel.
 
 halo-iro controls RGB lighting on Windows. You can run one wave across a keyboard, a row of fans and a strip behind your desk, then leave the keyboard a steady white for typing. The background app keeps the lights running when you close the window.
 
@@ -20,7 +22,7 @@ The screenshots use the app's sample devices. Your list depends on the controlle
 
 ## Getting started
 
-1. Download **halo-iro-win-Setup.exe** from [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases). For a portable copy, extract the entire ZIP and run **halo-iro.exe**. Keep **halo-iro-daemon.exe** beside it. The Windows binaries are unsigned.
+1. Download **halo-iro-win-Setup.exe** from [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases). For a portable copy, extract the entire ZIP and run **halo-iro.exe**. Keep **halo-iro-daemon.exe** and the **engine** folder beside it. The Windows binaries are unsigned.
 2. In **Settings**, open **Guided Device Setup**. Select a channel to light it cyan. Give it a name, choose its shape and hide any unused headers.
 3. Set the LED count so the last LED on a strip lights up red. If three fans share a mirrored hub, count the LEDs on one fan. The hub sends the same signal to all three.
 4. Pick a preset on **Home**. Use the brightness control on a device card to dim just that device. Lock it to keep it out of accidental edits.
@@ -53,9 +55,15 @@ If a strip looks pink when the rest of your setup looks white, select that strip
 
 - **Bluetooth** scans for compatible Lotus Lantern, DuoCo and HappyLighting strips. Close the phone app if a strip is busy. Blink to identify it, test the protocol and check the color order. Group strips, set a daily schedule or sync them with the PC. Hide keeps your settings. Remove forgets the strip and its group memberships.
 - **Network lighting** supports WLED DRGB and WARLS, DDP, sACN/E1.31 and selected LAN devices from LIFX, WiZ, Govee, Yeelight, Elgato, Nanoleaf, Philips Hue and TP-Link Kasa. Some controllers require local control to be enabled or a pairing token.
-- The optional **OpenRGB SDK server** listens on `127.0.0.1:6742` for compatible apps on this PC. It's off by default.
+- The optional **local lighting SDK server** listens on `127.0.0.1:6742` for compatible apps on this PC. It's off by default.
 
 ## Hardware
+
+The **Extended Hardware Engine** runs locally and is on by default. The native drivers check first. If you only want those drivers, turn the engine off in Settings. Hardware support varies by model and firmware.
+
+For a compatible MSI GPU, open **Device Studio > Hardware Effect** to run an animation on the card. Use **Live Canvas Sync** to follow your scene again.
+
+At startup, **Smart Conflict Guard** checks for other RGB apps and Windows Dynamic Lighting. **Force Close** stops detected apps and services, then rescans your devices. Save your work first. Automatic closing is off by default. You can change both startup options in Settings.
 
 | Device | What to expect |
 | --- | --- |
@@ -64,9 +72,9 @@ If a strip looks pink when the rest of your setup looks white, select that strip
 | DDR4 and DDR5 memory | Supported modules use [PawnIO](https://github.com/namazso/PawnIO). RAM access is optional and requires administrator rights. You can enable it later in Settings. |
 | Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, and the experimental MCHOSE Ace 68 Turbo 16K and Mix 87-III. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
 
-The [device gap list](docs/device-gaps.md) shows the OpenRGB USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
+The [device gap list](docs/device-gaps.md) shows the USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 
-**Smart Conflict Guard** lists other RGB programs that might be using the same hardware. You can yield a USB device, ask the other program to close or ignore a match. See the [hardware notes](docs/HARDWARE_PLAYBOOK.md) for probe details and OpenRGB references. The daemon also reads device descriptors from `%APPDATA%\halo-iro\plugins`.
+**Smart Conflict Guard** lists other RGB programs that might be using the same hardware. You can yield a USB device, ask the other program to close or ignore a match. See the [hardware notes](docs/HARDWARE_PLAYBOOK.md) for probe details and protocol references. The daemon also reads device descriptors from `%APPDATA%\halo-iro\plugins`.
 
 ## Everyday controls
 
@@ -112,3 +120,5 @@ If a deeply nested checkout fails to link with `LNK1104`, set `$env:CARGO_TARGET
 Created by [fahim-dskun](https://github.com/fahim-dskun) and [iimochiko](https://github.com/iimochiko). Visit [dskun.dev](https://dskun.dev).
 
 Released under the [GNU GPLv3 or later](LICENSE). The vendored Tauri single-instance plugin retains its MIT license.
+
+<small>Extended hardware support uses [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB/src/tag/release_1.1) (GPLv2+).</small>

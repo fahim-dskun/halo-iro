@@ -59,7 +59,7 @@ export function CardMenu({p,d,close,x,y,open,reset}:Actions&{x:number;y:number;o
   </div>
 }
 
-export function DeviceStudio({p,d,close,rename,children,error}:Actions&{rename:boolean;children:React.ReactNode;error:string}){
+export function DeviceStudio({p,d,close,rename,children,error,hardware}:Actions&{rename:boolean;hardware?:React.ReactNode;children:React.ReactNode;error:string}){
   const dialog=useRef<HTMLDialogElement>(null);
   const [pulse,setPulse]=useState(false);
   const [calibrating,setCalibrating]=useState(false);
@@ -107,7 +107,7 @@ export function DeviceStudio({p,d,close,rename,children,error}:Actions&{rename:b
           </div>
           {error&&<p role="alert" className="text-rose-600 text-sm">{error}</p>}
         </section>
-        <aside><Fields p={{...p,identify,calibrate,spotlight:()=>{clearTimeout(timeout.current);setPulse(false);setCalibrating(false);p.spotlight()},resetDefaults:()=>{dismiss();p.resetDefaults(d)},hide:()=>{dismiss();p.hide(d)}}} d={d} identifying={pulse||calibrating}/></aside>
+        <aside>{hardware}<Fields p={{...p,identify,calibrate,spotlight:()=>{clearTimeout(timeout.current);setPulse(false);setCalibrating(false);p.spotlight()},resetDefaults:()=>{dismiss();p.resetDefaults(d)},hide:()=>{dismiss();p.hide(d)}}} d={d} identifying={pulse||calibrating}/></aside>
       </div>
     </div>
   </dialog>

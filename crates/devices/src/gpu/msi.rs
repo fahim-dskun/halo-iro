@@ -158,6 +158,58 @@ impl MsiController {
         write_reg_paced(bus, index, self.addr, 0x22, 0x13)
     }
 
+    // Both generations use volatile mode 0x09 (Flowing) for a moving gradient.
+    pub(super) fn animate<T: GpuI2cTransport>(
+        self,
+        bus: &mut T,
+        index: usize,
+        s: halo_core_types::HardwareScene,
+    ) -> Result<(), DeviceError> {
+        use halo_core_types::HardwareMode::*;
+        let mode = match s.mode {
+            Rainbow => 8,
+            Gradient => 9,
+            Whirling => 15,
+            Breathing => 4,
+            Stacking => 13,
+        };
+        let a = s.primary;
+        let b = s.secondary;
+        if self.ite9 {
+            for (r, v) in [(0x46, u8::from(mode != 8)), (0x2e, 0), (0x22, 0x1c)] {
+                write_reg_paced(bus, index, self.addr, r, v)?
+            }
+            for (r, c) in [(0x27, a), (0x28, b), (0x29, a.lerp(b, 0.5))] {
+                write_block_paced(bus, index, self.addr, r, &[c.b, c.g, c.r])?
+            }
+        } else {
+            write_reg(bus, index, self.addr, 0x26, 0)?;
+            for (base, c) in [(0x27, b), (0x2a, a.lerp(b, 0.5))] {
+                for (i, value) in [c.r, c.g, c.b].into_iter().enumerate() {
+                    write_reg(bus, index, self.addr, base + i as u8, value)?
+                }
+            }
+        }
+        let level = (s.brightness.clamp(0., 1.) * 5.).round().max(1.) as u8 * 20;
+        let speed = if s.speed < 0.75 {
+            4
+        } else if s.speed > 1.5 {
+            1
+        } else {
+            2
+        };
+        for (r, v) in [
+            (0x30, a.r),
+            (0x31, a.g),
+            (0x32, a.b),
+            (0x36, level),
+            (0x38, speed),
+            (0x22, mode),
+        ] {
+            write_reg_paced(bus, index, self.addr, r, v)?
+        }
+        Ok(())
+    }
     pub(super) fn handoff_on_quit<T: GpuI2cTransport>(
         self,
         bus: &mut T,

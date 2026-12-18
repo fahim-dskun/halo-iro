@@ -86,6 +86,10 @@ export interface HaloConfig {
   auto_updates: boolean;
   beta_updates: boolean;
   experimental_devices:boolean;
+  extended_engine?:boolean;
+  auto_kill_conflicts?:boolean;
+  suppress_startup_conflict_prompt?:boolean;
+  gpu_modes?:Record<string,string>;
   room:import('./room').RoomConfig;
   onboarding_completed: boolean;
   prompt_admin_on_launch: boolean;

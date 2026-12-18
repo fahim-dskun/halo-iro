@@ -72,6 +72,15 @@ pub fn apply_policy_with(
 pub fn builtin_conflict_rules() -> Vec<KnownConflictRule> {
     vec![
         KnownConflictRule {
+            id: "asrock_rgb".into(),
+            display_name: "ASRock Polychrome".into(),
+            vendor: "ASRock".into(),
+            process_names: vec!["asrrgbled.exe".into(), "asrpolychromergb.exe".into()],
+            service_names: vec!["AsrPolychromeRGB".into()],
+            severity: ConflictSeverity::MediumHidOverride,
+            note: "Polychrome may be controlling the motherboard lights.".into(),
+        },
+        KnownConflictRule {
             id: "steelseries_gg".into(),
             display_name: "SteelSeries GG".into(),
             vendor: "SteelSeries".into(),
@@ -95,6 +104,7 @@ pub fn builtin_conflict_rules() -> Vec<KnownConflictRule> {
             vendor: "Gigabyte".into(),
             process_names: vec![
                 "gcc.exe".into(),
+                "selledv2.exe".into(),
                 "gbtcloudmatrix.exe".into(),
                 "rgbfusion.exe".into(),
             ],
@@ -117,6 +127,7 @@ pub fn builtin_conflict_rules() -> Vec<KnownConflictRule> {
             vendor: "ASUS".into(),
             process_names: vec![
                 "lightingservice.exe".into(),
+                "armourycrate.exe".into(),
                 "armourycrate.usersessionhelper.exe".into(),
             ],
             service_names: vec!["LightingService".into()],
@@ -139,6 +150,7 @@ pub fn builtin_conflict_rules() -> Vec<KnownConflictRule> {
             vendor: "Razer".into(),
             process_names: vec![
                 "razer synapse 3.exe".into(),
+                "razer synapse.exe".into(),
                 "razercentral.exe".into(),
                 "rzsdkservice.exe".into(),
             ],
@@ -171,7 +183,7 @@ pub fn builtin_conflict_rules() -> Vec<KnownConflictRule> {
         },
         KnownConflictRule {
             id: "openrgb".into(),
-            display_name: "OpenRGB".into(),
+            display_name: "External RGB controller".into(),
             vendor: "OpenRGB".into(),
             process_names: vec!["openrgb.exe".into()],
             service_names: vec![],
@@ -256,6 +268,7 @@ pub fn scan_running_conflicts() -> Vec<DetectedConflict> {
     let mut sys = System::new();
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
+    let services = active_services();
     let rules = builtin_conflict_rules();
     let mut found = Vec::new();
 
@@ -265,7 +278,13 @@ pub fn scan_running_conflicts() -> Vec<DetectedConflict> {
 
         for (pid, proc_info) in sys.processes() {
             let name = proc_info.name().to_string_lossy().to_lowercase();
-            if rule.process_names.iter().any(|target| target == &name) {
+            if matches_process(
+                &rule,
+                &name,
+                pid.as_u32(),
+                proc_info.exe(),
+                MANAGED.load(Ordering::Acquire),
+            ) {
                 pids.push(pid.as_u32());
                 if matched_name.is_empty() {
                     matched_name = name;
@@ -273,7 +292,16 @@ pub fn scan_running_conflicts() -> Vec<DetectedConflict> {
             }
         }
 
-        if !pids.is_empty() {
+        if let Some(service) = rule
+            .service_names
+            .iter()
+            .find(|s| services.contains(&s.to_lowercase()))
+        {
+            if matched_name.is_empty() {
+                matched_name = service.clone()
+            }
+        }
+        if !matched_name.is_empty() {
             found.push(DetectedConflict {
                 rule,
                 running_pids: pids,
@@ -283,4 +311,147 @@ pub fn scan_running_conflicts() -> Vec<DetectedConflict> {
     }
 
     found
+}
+
+use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+static MANAGED: AtomicU32 = AtomicU32::new(0);
+pub fn track_engine(pid: u32) {
+    MANAGED.store(pid, Ordering::Release)
+}
+fn matches_process(
+    rule: &KnownConflictRule,
+    name: &str,
+    pid: u32,
+    path: Option<&Path>,
+    managed: u32,
+) -> bool {
+    if pid == managed
+        || !rule
+            .process_names
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(name))
+    {
+        return false;
+    }
+    if name.eq_ignore_ascii_case("gcc.exe")
+        && !path.is_some_and(|p| {
+            p.to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("gigabyte")
+        })
+    {
+        return false;
+    }
+    if name.eq_ignore_ascii_case("openrgb.exe") {
+        if let Some(exe) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.join("engine/OpenRGB.exe")))
+        {
+            if path.is_some_and(|p| {
+                p.to_string_lossy()
+                    .replace('/', "\\")
+                    .eq_ignore_ascii_case(&exe.to_string_lossy().replace('/', "\\"))
+            }) {
+                return false;
+            }
+        }
+    }
+    true
+}
+#[cfg(windows)]
+fn service_command(args: &[&str]) -> Option<std::process::Output> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new(Path::new(&std::env::var_os("SystemRoot")?).join("System32/sc.exe"))
+        .creation_flags(0x08000000)
+        .args(args)
+        .output()
+        .ok()
+}
+fn active_services() -> std::collections::HashSet<String> {
+    #[cfg(windows)]
+    if let Some(result) = service_command(&[
+        "query", "type=", "service", "state=", "active", "bufsize=", "1048576",
+    ]) {
+        return String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .filter_map(|l| l.strip_prefix("SERVICE_NAME:"))
+            .map(|s| s.trim().to_lowercase())
+            .collect();
+    }
+    Default::default()
+}
+/// No caller-supplied executable names, service names or PIDs.
+pub fn force_close() -> Vec<String> {
+    let mut errors = vec![];
+    let running = active_services();
+    let found = scan_running_conflicts();
+    for c in &found {
+        for service in &c.rule.service_names {
+            if running.contains(&service.to_lowercase()) {
+                #[cfg(windows)]
+                if !service_command(&["stop", service]).is_some_and(|r| r.status.success()) {
+                    errors.push(format!(
+                        "Could not stop {service}. Restart as Administrator and try again."
+                    ));
+                }
+            }
+        }
+    }
+    if !running.is_empty() && !found.is_empty() {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let mut sys = System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    for c in found {
+        for id in c.running_pids {
+            if let Some(p) = sys.process(sysinfo::Pid::from_u32(id)) {
+                if matches_process(
+                    &c.rule,
+                    &p.name().to_string_lossy(),
+                    id,
+                    p.exe(),
+                    MANAGED.load(Ordering::Acquire),
+                ) && !p.kill()
+                {
+                    errors.push(format!(
+                        "Could not close {}. Try running as Administrator.",
+                        c.rule.display_name
+                    ));
+                }
+            }
+        }
+    }
+    errors
+}
+#[test]
+fn managed_child_is_never_a_conflict() {
+    let rules = builtin_conflict_rules();
+    let conflict = |name: &str, pid, path: Option<&Path>| {
+        rules
+            .iter()
+            .any(|r| matches_process(r, name, pid, path, 42))
+    };
+    for name in [
+        "SignalRgb.exe",
+        "LEDKeeper2.exe",
+        "msi.centralserver.exe",
+        "icue.exe",
+        "Corsair.Service.exe",
+        "OpenRGB.exe",
+    ] {
+        assert!(conflict(name, 77, None))
+    }
+    assert!(!conflict("OpenRGB.exe", 42, None));
+    let exe = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("engine/OpenRGB.exe");
+    assert!(!conflict("OpenRGB.exe", 43, Some(&exe)));
+    assert!(!conflict(
+        "gcc.exe",
+        77,
+        Some(Path::new("mingw/bin/gcc.exe"))
+    ));
 }
