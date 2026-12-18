@@ -177,6 +177,15 @@ pub fn discover(
                     Err(e) => Some(Err(e)),
                 }
             }
+            crate::nollie::DETECTOR => match crate::nollie::Nollie::open(api, info, binding.7) {
+                Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                Ok(None) => None,
+                Err(e) => Some(Err(e)),
+            },
+            crate::corsair_icue_link::DETECTOR => Some(
+                crate::corsair_icue_link::CorsairIcueLink::open(api, info)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::drgb::DETECTOR => match crate::drgb::Drgb::open(api, info, binding.7) {
                 Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
                 Ok(None) => None,

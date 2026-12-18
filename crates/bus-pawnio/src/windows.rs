@@ -3,6 +3,10 @@ use std::fs::{File, OpenOptions};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::{marker::PhantomData, ptr, rc::Rc};
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SERVICE_DOES_NOT_EXIST};
+use windows_sys::Win32::Security::{
+    InitializeSecurityDescriptor, SetSecurityDescriptorDacl, SECURITY_ATTRIBUTES,
+    SECURITY_DESCRIPTOR,
+};
 use windows_sys::Win32::System::Services::{
     CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_HANDLE,
     SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_STATUS, SERVICE_STOPPED,
@@ -236,6 +240,40 @@ impl BusGuard {
                 Err(io("SMBus mutex abandoned during a transaction"))
             }
             WAIT_TIMEOUT => Err(PawnIoError::MutexTimeout(GLOBAL_SMBUS_MUTEX)),
+            _ => Err(io(std::io::Error::last_os_error())),
+        }
+    }
+
+    /// Take a named lock that other vendors' apps also use. Any process may open it, so an
+    /// elevated halo-iro does not lock normal apps out. An abandoned lock is taken over.
+    pub fn acquire_shared(name: &'static str, timeout_ms: u32) -> Result<Self, PawnIoError> {
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: both structures outlive the CreateMutexW call that reads them.
+        let raw = unsafe {
+            let mut sd: SECURITY_DESCRIPTOR = std::mem::zeroed();
+            let sd_ptr = ptr::from_mut(&mut sd).cast();
+            if InitializeSecurityDescriptor(sd_ptr, 1) == 0
+                || SetSecurityDescriptorDacl(sd_ptr, 1, ptr::null(), 0) == 0
+            {
+                return Err(io(std::io::Error::last_os_error()));
+            }
+            let sa = SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: sd_ptr,
+                bInheritHandle: 0,
+            };
+            CreateMutexW(&sa, 0, wide.as_ptr())
+        };
+        if raw.is_null() {
+            return Err(io(std::io::Error::last_os_error()));
+        }
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        match unsafe { WaitForSingleObject(raw, timeout_ms) } {
+            WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self {
+                handle,
+                thread: PhantomData,
+            }),
+            WAIT_TIMEOUT => Err(PawnIoError::MutexTimeout(name)),
             _ => Err(io(std::io::Error::last_os_error())),
         }
     }
