@@ -32,6 +32,11 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - Razer Hanbo Chroma. Pump and three fans, sent as green, red, blue after the direct-mode handshake. The cooler saves the colors, so an unchanged zone is not written again.
 - Razer Chroma Addressable RGB Controller. Six resizable channels, up to 80 LEDs each. Channel lengths go out on the command interface and colors on the second interface. The controller saves the frame, so an unchanged frame is not written again.
 
+### Fixed
+
+- Corsair iCUE Link System Hub: it was sent Commander Core commands it does not understand. It now has its own protocol, shows one channel per attached fan, pump, or cooler with the right LED count, and returns to its own lighting when halo-iro closes. Not yet confirmed on hardware.
+- Nollie hubs: the 16 and 32 channel models showed up with 8 channels, the one-channel models with 8, and color packets were malformed on the smaller hubs. Channel counts, channel order, and packets now follow OpenRGB for all 16 models. Not yet confirmed on hardware.
+
 ## 1.1.1 (2026-12-18)
 
 See the [v1.1.1 release notes](docs/release-v1.1.1.md).

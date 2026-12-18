@@ -1,6 +1,6 @@
 //! Dedicated USB RGB hubs & LED controllers:
 //! Corsair Lighting Node Pro / Core / Commander Pro, NZXT Hue 2,
-//! Nollie 8/16/32 ARGB hubs, and Lian Li UNI HUB / Strimer controllers.
+//! and Lian Li UNI HUB / Strimer controllers.
 
 use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceDescriptor, DeviceError, DeviceSyncMode, RgbDevice,
@@ -23,9 +23,6 @@ enum HubProtocol {
     /// Report ID 0x22 is the command byte; `long` marks the 512-byte Kraken 2024 Plus.
     NzxtHue2 {
         long: bool,
-    },
-    Nollie {
-        high_speed: bool,
     },
     LianLiUniHub {
         initialized: [bool; 4],
@@ -172,35 +169,6 @@ impl RgbDevice for HubDevice {
                     }
                 }
             }
-            HubProtocol::Nollie { high_speed } => {
-                if *high_speed {
-                    let count = leds.len().min(256);
-                    let mut pkt = vec![0u8; 1025];
-                    pkt[1] = channel_index as u8;
-                    pkt[3] = (count / 256) as u8;
-                    pkt[4] = (count % 256) as u8;
-                    for (j, c) in leds.iter().take(count).enumerate() {
-                        let off = 5 + j * 3;
-                        pkt[off..off + 3].copy_from_slice(&[c.g, c.r, c.b]);
-                    }
-                    h.write(&pkt).map_err(err)?;
-                } else {
-                    for (idx, chunk) in leds.chunks(21).enumerate() {
-                        let mut pkt = [0u8; 65];
-                        pkt[1] = channel_index as u8;
-                        pkt[2] = idx as u8;
-                        pkt[3] = chunk.len() as u8;
-                        for (j, c) in chunk.iter().enumerate() {
-                            let off = 5 + j * 3;
-                            pkt[off..off + 3].copy_from_slice(&[c.g, c.r, c.b]);
-                        }
-                        h.write(&pkt).map_err(err)?;
-                    }
-                }
-                let mut commit = [0u8; 65];
-                commit[1] = 0xff;
-                h.write(&commit).map_err(err)?;
-            }
             HubProtocol::LianLiUniHub { initialized } => {
                 if !initialized[channel_index] {
                     let mut mode = [0u8; 65];
@@ -304,10 +272,7 @@ pub fn discover(
                 (CORSAIR_VID, "DetectCorsairLightingNodeControllers") => {
                     (HubProtocol::CorsairLnp, "Corsair", 2, 60)
                 }
-                (
-                    CORSAIR_VID,
-                    "DetectCorsairCommanderCoreControllers" | "DetectCorsairICueLinkControllers",
-                ) => (
+                (CORSAIR_VID, "DetectCorsairCommanderCoreControllers") => (
                     HubProtocol::CorsairCommanderCore {
                         pkt_len: if pid == 0x0c2a { 385 } else { 65 },
                         initialized: false,
@@ -330,21 +295,6 @@ pub fn discover(
                     nzxt_hue2_channels(pid),
                     40,
                 ),
-                (_, "DetectNollieControllers") => {
-                    let ch = match pid {
-                        0x4e03..=0x4e04 => 16,
-                        0x4e05..=0x4e06 => 32,
-                        _ => 8,
-                    };
-                    (
-                        HubProtocol::Nollie {
-                            high_speed: ch >= 16,
-                        },
-                        "Nollie",
-                        ch,
-                        126,
-                    )
-                }
                 (LIANLI_ENE_VID, name) if name.starts_with("DetectLianLi") => (
                     HubProtocol::LianLiUniHub {
                         initialized: [false; 4],
