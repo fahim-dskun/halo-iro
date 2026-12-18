@@ -1,4 +1,5 @@
-//! MCHOSE Ace 68 Turbo 16K (3837:3026), per the "GLW" protocol of MCHOSE's M HUB web driver.
+//! MCHOSE Ace 68 Turbo 16K (3837:3026) and Mix 87-III (3837:300D), per the "GLW" protocol of
+//! MCHOSE's M HUB web driver.
 //!
 //! Reports are 64 bytes on interface 1 (usage page 0x0001, usage 0x0000, no report ID):
 //! `[0x55, cmd, 0, checksum, len, offset_lo, offset_hi, 0, data...]`, where the checksum is the
@@ -14,13 +15,12 @@ use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, DeviceSyncMode,
     Point2D, RgbDevice,
 };
-use hidapi::{DeviceInfo, HidApi, HidDevice};
+use hidapi::{HidApi, HidDevice};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const VID: u16 = 0x3837;
-const PID: u16 = 0x3026;
 const REQUEST: u8 = 0x55;
 const REPLY: u8 = 0xAA;
 const CMD_BASE: u8 = 0x04;
@@ -36,7 +36,7 @@ const FUNC_CONFIG_STRIDE: u16 = 64;
 const FUNC_CONFIG_LEN: usize = 56;
 const EFFECT_BYTE: usize = 8;
 const CUSTOM_EFFECT: u8 = 0;
-/// Light slots sent per frame: five full color chunks, covering the highest used slot (85).
+/// Light slots sent per frame: five full color chunks, covering the highest used slot (88 on the Mix 87).
 const LIGHT_SLOTS: usize = 90;
 const REPLY_TIMEOUT_MS: i32 = 200;
 /// Longest silence before the last frame is sent again.
@@ -120,12 +120,135 @@ const KEYS: [(&str, u8, f32, f32); 72] = [
     ("Right", 77, 17.69, 5.762),
 ];
 
+type KeyMap = &'static [(&'static str, u8, f32, f32)];
+
+/// Mix 87-III lights. The slot is M HUB's default-key index (the same index the music command
+/// addresses on the Ace 68). Centers are the key rectangles from that table. RT is the indicator
+/// above the function row.
+const MIX87_KEYS: [(&str, u8, f32, f32); 88] = [
+    ("RT", 88, 13.875, 0.375),
+    ("Esc", 0, 0.5, 1.75),
+    ("F1", 1, 2.5, 1.75),
+    ("F2", 2, 3.5, 1.75),
+    ("F3", 3, 4.5, 1.75),
+    ("F4", 4, 5.5, 1.75),
+    ("F5", 5, 7.25, 1.75),
+    ("F6", 6, 8.25, 1.75),
+    ("F7", 7, 9.25, 1.75),
+    ("F8", 8, 10.25, 1.75),
+    ("F9", 9, 12.0, 1.75),
+    ("F10", 10, 13.0, 1.75),
+    ("F11", 11, 14.0, 1.75),
+    ("F12", 72, 15.0, 1.75),
+    ("PrtSc", 75, 16.0, 1.75),
+    ("Scroll", 78, 17.0, 1.75),
+    ("Pause", 79, 18.0, 1.75),
+    ("`", 12, 0.5, 3.0),
+    ("1", 13, 1.5, 3.0),
+    ("2", 14, 2.5, 3.0),
+    ("3", 15, 3.5, 3.0),
+    ("4", 16, 4.5, 3.0),
+    ("5", 17, 5.5, 3.0),
+    ("6", 18, 6.5, 3.0),
+    ("7", 19, 7.5, 3.0),
+    ("8", 20, 8.5, 3.0),
+    ("9", 21, 9.5, 3.0),
+    ("0", 22, 10.5, 3.0),
+    ("-", 23, 11.5, 3.0),
+    ("=", 73, 12.5, 3.0),
+    ("Backspace", 74, 14.25, 3.0),
+    ("Insert", 80, 16.0, 3.0),
+    ("Home", 81, 17.0, 3.0),
+    ("PgUp", 82, 18.0, 3.0),
+    ("Tab", 24, 0.75, 4.0),
+    ("Q", 25, 2.0, 4.0),
+    ("W", 26, 3.0, 4.0),
+    ("E", 27, 4.0, 4.0),
+    ("R", 28, 5.0, 4.0),
+    ("T", 29, 6.0, 4.0),
+    ("Y", 30, 7.0, 4.0),
+    ("U", 31, 8.0, 4.0),
+    ("I", 32, 9.0, 4.0),
+    ("O", 33, 10.0, 4.0),
+    ("P", 34, 11.0, 4.0),
+    ("[", 35, 12.0, 4.0),
+    ("]", 76, 13.0, 4.0),
+    ("\\", 77, 14.375, 4.0),
+    ("Delete", 83, 16.0, 4.0),
+    ("End", 84, 17.0, 4.0),
+    ("PgDn", 85, 18.0, 4.0),
+    ("Caps", 36, 0.875, 5.0),
+    ("A", 37, 2.25, 5.0),
+    ("S", 38, 3.25, 5.0),
+    ("D", 39, 4.25, 5.0),
+    ("F", 40, 5.25, 5.0),
+    ("G", 41, 6.25, 5.0),
+    ("H", 42, 7.25, 5.0),
+    ("J", 43, 8.25, 5.0),
+    ("K", 44, 9.25, 5.0),
+    ("L", 45, 10.25, 5.0),
+    (";", 46, 11.25, 5.0),
+    ("'", 47, 12.25, 5.0),
+    ("Enter", 71, 14.125, 5.0),
+    ("LShift", 48, 1.125, 6.0),
+    ("Z", 49, 2.75, 6.0),
+    ("X", 50, 3.75, 6.0),
+    ("C", 51, 4.75, 6.0),
+    ("V", 52, 5.75, 6.0),
+    ("B", 53, 6.75, 6.0),
+    ("N", 54, 7.75, 6.0),
+    ("M", 55, 8.75, 6.0),
+    (",", 56, 9.75, 6.0),
+    (".", 57, 10.75, 6.0),
+    ("/", 58, 11.75, 6.0),
+    ("RShift", 59, 13.75, 6.0),
+    ("Up", 69, 17.0, 6.0),
+    ("LCtrl", 60, 0.625, 7.0),
+    ("LWin", 61, 1.875, 7.0),
+    ("LAlt", 62, 3.125, 7.0),
+    ("Space", 63, 7.0, 7.0),
+    ("RAlt", 64, 10.875, 7.0),
+    ("Fn", 65, 12.125, 7.0),
+    ("Menu", 86, 13.375, 7.0),
+    ("RCtrl", 66, 14.875, 7.0),
+    ("Left", 67, 16.0, 7.0),
+    ("Down", 68, 17.0, 7.0),
+    ("Right", 70, 18.0, 7.0),
+];
+
+pub(crate) struct Model {
+    pub(crate) pid: u16,
+    id: &'static str,
+    pub(crate) name: &'static str,
+    keys: KeyMap,
+}
+
+const ACE68: Model = Model {
+    pid: 0x3026,
+    id: "mchose-ace68-turbo",
+    name: "Ace 68 Turbo 16K",
+    keys: &KEYS,
+};
+
+const MIX87: Model = Model {
+    pid: 0x300D,
+    id: "mchose-mix87-iii",
+    name: "Mix 87-III",
+    keys: &MIX87_KEYS,
+};
+
+pub(crate) const MODELS: &[Model] = &[ACE68, MIX87];
+
 /// Key centers scaled to -0.5..0.5 across the board's width, keeping its proportions.
-fn key_positions() -> Vec<Point2D> {
-    let (min_x, max_x) = (KEYS[0].2, KEYS[14].2);
-    let (min_y, max_y) = (KEYS[0].3, KEYS[71].3);
+fn key_positions(keys: KeyMap) -> Vec<Point2D> {
+    let (min_x, max_x) = keys.iter().fold((f32::MAX, f32::MIN), |(lo, hi), key| {
+        (lo.min(key.2), hi.max(key.2))
+    });
+    let (min_y, max_y) = keys.iter().fold((f32::MAX, f32::MIN), |(lo, hi), key| {
+        (lo.min(key.3), hi.max(key.3))
+    });
     let span = max_x - min_x;
-    KEYS.iter()
+    keys.iter()
         .map(|&(_, _, x, y)| Point2D {
             x: (x - min_x) / span - 0.5,
             y: (y - (min_y + max_y) / 2.0) / span,
@@ -139,11 +262,6 @@ fn io(e: impl std::fmt::Display) -> DeviceError {
 
 fn transient(e: impl std::fmt::Display) -> DeviceError {
     DeviceError::TransientIo(e.to_string())
-}
-
-fn matches(info: &DeviceInfo) -> bool {
-    (info.vendor_id(), info.product_id(), info.interface_number()) == (VID, PID, 1)
-        && (info.usage_page(), info.usage()) == (0x0001, 0x0000)
 }
 
 /// One output report, with hidapi's leading report-ID byte (0: the interface has no IDs).
@@ -273,17 +391,21 @@ fn take_over(hid: &mut impl Transport) -> Result<Option<Takeover>, DeviceError> 
     Ok(Some(Takeover { profile, original }))
 }
 
-/// Sends one color per entry of `KEYS`; unused light slots stay dark.
-fn send_colors(hid: &mut impl Transport, colors: &[Color]) -> Result<(), DeviceError> {
-    if colors.len() != KEYS.len() {
+/// Sends one color per key; unused light slots stay dark.
+fn send_colors(
+    hid: &mut impl Transport,
+    keys: KeyMap,
+    colors: &[Color],
+) -> Result<(), DeviceError> {
+    if colors.len() != keys.len() {
         return Err(io(format!(
             "MCHOSE needs {} key colors, received {}",
-            KEYS.len(),
+            keys.len(),
             colors.len()
         )));
     }
     let mut frame = [0u8; LIGHT_SLOTS * 3];
-    for (&(_, slot, _, _), c) in KEYS.iter().zip(colors) {
+    for (&(_, slot, _, _), c) in keys.iter().zip(colors) {
         let at = usize::from(slot) * 3;
         frame[at..at + 3].copy_from_slice(&[c.r, c.g, c.b]);
     }
@@ -297,11 +419,12 @@ fn send_colors(hid: &mut impl Transport, colors: &[Color]) -> Result<(), DeviceE
 /// State shared with the keepalive thread.
 struct Shared {
     handle: HidDevice,
+    keys: KeyMap,
     last: Option<Vec<Color>>,
     sent_at: Instant,
 }
 
-pub struct MchoseAce68Driver {
+pub struct MchoseKeyboard {
     descriptor: DeviceDescriptor,
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
@@ -324,20 +447,21 @@ fn keepalive(shared: &Mutex<Shared>, stop: &AtomicBool) {
             continue;
         };
         s.sent_at = Instant::now();
-        if let Err(e) = send_colors(&mut s.handle, &frame) {
+        let keys = s.keys;
+        if let Err(e) = send_colors(&mut s.handle, keys, &frame) {
             eprintln!("MCHOSE keepalive: {e}");
         }
     }
 }
 
-impl MchoseAce68Driver {
-    fn descriptor_info() -> DeviceDescriptor {
+impl MchoseKeyboard {
+    fn descriptor_info(model: &Model) -> DeviceDescriptor {
         DeviceDescriptor {
             is_webhid_peripheral: true,
             default_sync_mode: DeviceSyncMode::FullDynamic,
-            id: "mchose-ace68-turbo".into(),
+            id: model.id.into(),
             vendor: "MCHOSE".into(),
-            model: "Ace 68 Turbo 16K".into(),
+            model: model.name.into(),
             bus: DeviceBus::UsbHid,
             requires_pawnio: false,
             fully_supported: false,
@@ -345,22 +469,26 @@ impl MchoseAce68Driver {
                 default_sync_mode: DeviceSyncMode::FullDynamic,
                 index: 0,
                 hardware_label: "Per-Key Matrix".into(),
-                default_led_count: KEYS.len(),
-                max_led_count: KEYS.len(),
+                default_led_count: model.keys.len(),
+                max_led_count: model.keys.len(),
                 resizable: false,
                 requires_user_mapping: false,
             }],
         }
     }
 
-    pub fn open(api: &HidApi) -> Result<Option<Self>, DeviceError> {
-        let Some(info) = api.device_list().find(|info| matches(info)) else {
+    pub(crate) fn open(api: &HidApi, model: &Model) -> Result<Option<Self>, DeviceError> {
+        let Some(info) = api.device_list().find(|info| {
+            (info.vendor_id(), info.product_id(), info.interface_number()) == (VID, model.pid, 1)
+                && (info.usage_page(), info.usage()) == (0x0001, 0x0000)
+        }) else {
             return Ok(None);
         };
         let mut handle = api.open_path(info.path()).map_err(io)?;
         let takeover = take_over(&mut handle)?;
         let shared = Arc::new(Mutex::new(Shared {
             handle,
+            keys: model.keys,
             last: None,
             sent_at: Instant::now(),
         }));
@@ -370,17 +498,17 @@ impl MchoseAce68Driver {
             std::thread::spawn(move || keepalive(&shared, &stop))
         };
         Ok(Some(Self {
-            descriptor: Self::descriptor_info(),
+            descriptor: Self::descriptor_info(model),
             shared,
             stop,
             keepalive: Some(thread),
             takeover,
-            positions: key_positions(),
+            positions: key_positions(model.keys),
         }))
     }
 }
 
-impl RgbDevice for MchoseAce68Driver {
+impl RgbDevice for MchoseKeyboard {
     fn category(&self) -> Option<DeviceCategory> {
         Some(DeviceCategory::Keyboard)
     }
@@ -403,13 +531,14 @@ impl RgbDevice for MchoseAce68Driver {
         }
         s.last = None;
         s.sent_at = Instant::now();
-        send_colors(&mut s.handle, leds)?;
+        let keys = s.keys;
+        send_colors(&mut s.handle, keys, leds)?;
         s.last = Some(leds.to_vec());
         Ok(())
     }
 }
 
-impl Drop for MchoseAce68Driver {
+impl Drop for MchoseKeyboard {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.keepalive.take() {
@@ -513,9 +642,8 @@ mod tests {
         assert!(kb.sent.iter().all(|r| r[2] != CMD_SET_FUNC_CONFIG));
     }
 
-    #[test]
-    fn each_key_color_lands_in_its_light_slot() {
-        let colors: Vec<Color> = (0..KEYS.len() as u8)
+    fn colors_land_in_slots(keys: KeyMap) {
+        let colors: Vec<Color> = (0..keys.len() as u8)
             .map(|i| Color {
                 r: i,
                 g: 100,
@@ -523,7 +651,7 @@ mod tests {
             })
             .collect();
         let mut kb = MockKeyboard::new(0);
-        send_colors(&mut kb, &colors).unwrap();
+        send_colors(&mut kb, keys, &colors).unwrap();
         assert_eq!(kb.sent.len(), LIGHT_SLOTS * 3 / COLOR_CHUNK);
         let mut wire = Vec::new();
         for (i, report) in kb.sent.iter().enumerate() {
@@ -533,15 +661,20 @@ mod tests {
         }
         let mut lit = 0;
         for slot in wire.chunks(3).enumerate() {
-            match KEYS.iter().position(|k| usize::from(k.1) == slot.0) {
+            match keys.iter().position(|k| usize::from(k.1) == slot.0) {
                 Some(i) => {
-                    assert_eq!(slot.1, [i as u8, 100, 200], "{}", KEYS[i].0);
+                    assert_eq!(slot.1, [i as u8, 100, 200], "{}", keys[i].0);
                     lit += 1;
                 }
                 None => assert_eq!(slot.1, [0, 0, 0], "unused slot {}", slot.0),
             }
         }
-        assert_eq!(lit, KEYS.len());
+        assert_eq!(lit, keys.len());
+    }
+
+    #[test]
+    fn each_key_color_lands_in_its_light_slot() {
+        colors_land_in_slots(&KEYS);
     }
 
     #[test]
@@ -551,7 +684,7 @@ mod tests {
         slots.dedup();
         assert_eq!(slots.len(), KEYS.len());
         assert!(usize::from(*slots.last().unwrap()) < LIGHT_SLOTS);
-        let p = key_positions();
+        let p = key_positions(&KEYS);
         let by_name = |n: &str| p[KEYS.iter().position(|k| k.0 == n).unwrap()];
         assert!(p
             .iter()
@@ -561,13 +694,37 @@ mod tests {
     }
 
     #[test]
+    fn mix87_uses_its_own_slots_and_tkl_positions() {
+        assert_eq!(
+            MODELS.iter().map(|m| m.pid).collect::<Vec<_>>(),
+            vec![0x3026, 0x300D]
+        );
+        assert_eq!(MIX87_KEYS.len(), 88);
+        let mut slots: Vec<u8> = MIX87_KEYS.iter().map(|k| k.1).collect();
+        slots.sort_unstable();
+        slots.dedup();
+        assert_eq!(slots.len(), MIX87_KEYS.len());
+        assert!(usize::from(*slots.last().unwrap()) < LIGHT_SLOTS);
+        let slot = |n: &str| MIX87_KEYS.iter().find(|k| k.0 == n).unwrap().1;
+        assert_eq!(
+            (slot("Esc"), slot("Space"), slot("Menu"), slot("RT")),
+            (0, 63, 86, 88)
+        );
+        colors_land_in_slots(&MIX87_KEYS);
+        let p = key_positions(&MIX87_KEYS);
+        let at = |n: &str| p[MIX87_KEYS.iter().position(|k| k.0 == n).unwrap()];
+        assert!(at("Esc").x < at("F12").x && at("LCtrl").x < at("Right").x);
+        assert!(at("RT").y < at("Esc").y && at("Esc").y < at("Space").y);
+    }
+
+    #[test]
     fn wrong_frame_sizes_and_rejected_commands_fail() {
         let mut kb = MockKeyboard::new(6);
-        assert!(send_colors(&mut kb, &[Color { r: 0, g: 0, b: 0 }]).is_err());
+        assert!(send_colors(&mut kb, &KEYS, &[Color { r: 0, g: 0, b: 0 }]).is_err());
         assert!(kb.sent.is_empty());
         kb.status = 1;
         assert!(matches!(
-            send_colors(&mut kb, &[Color { r: 0, g: 0, b: 0 }; 72]),
+            send_colors(&mut kb, &KEYS, &[Color { r: 0, g: 0, b: 0 }; 72]),
             Err(DeviceError::TransientIo(_))
         ));
     }

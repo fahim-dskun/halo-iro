@@ -572,14 +572,19 @@ impl Lighting {
             }
         }
         // Opening switches the active profile to its Custom effect (restored on drop).
-        if config.experimental_devices && !yielded(0x3837, 0x3026) {
-            match crate::mchose::MchoseAce68Driver::open(&api) {
-                Ok(Some(d)) => {
-                    devices.push(Box::new(d));
-                    claimed.push("3837:3026".into());
+        if config.experimental_devices {
+            for model in crate::mchose::MODELS {
+                if yielded(0x3837, model.pid) {
+                    continue;
                 }
-                Ok(None) => (),
-                Err(e) => eprintln!("MCHOSE Ace 68 Turbo discovery: {e}"),
+                match crate::mchose::MchoseKeyboard::open(&api, model) {
+                    Ok(Some(d)) => {
+                        devices.push(Box::new(d));
+                        claimed.push(format!("3837:{:04x}", model.pid));
+                    }
+                    Ok(None) => (),
+                    Err(e) => eprintln!("MCHOSE {} discovery: {e}", model.name),
+                }
             }
         }
         if !yielded(0x048d, 0x5711) {

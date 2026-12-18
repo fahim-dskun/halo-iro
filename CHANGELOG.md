@@ -4,13 +4,20 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.1 (2026-12-18)
+
+See the [v1.1.1 release notes](docs/release-v1.1.1.md).
+
 ### Added
 
 - Roccat and Turtle Beach Vulcan keyboards (14 models), per key, direct mode only. Magma is five zones. The Vulcan II Mini remaps its key slots, and the Turtle Beach Vulcan II TKL Pro sends red, green, and blue planes. Nothing is saved to the keyboard.
+- MCHOSE Mix 87-III (`3837:300D`) per-key lighting, on the same direct protocol as the Ace 68 Turbo. It appears only while experimental devices are on, and the original lighting effect is restored when halo-iro releases the keyboard.
 
 ### Fixed
 
 - MCHOSE Ace 68 Turbo 16K: a still color no longer fades back to white after a moment. The keyboard drops live colors when they stop arriving, so halo-iro now resends the current colors after half a second without a change.
+
+The [device gap list](docs/device-gaps.md) now covers 73 of 268 OpenRGB USB families and 788 of 1124 named models. Roccat Vulcan is no longer on it. The next family is GaiZhongGai. The ASUS ROG Claymore is still the one missing model inside a family halo-iro already handles.
 
 ## 1.1.0 (2026-12-18)
 
