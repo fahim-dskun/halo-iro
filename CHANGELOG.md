@@ -31,6 +31,12 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - ASUS ROG Aura Terminal and ROG Strix LC III. Both use the existing Aura motherboard path. The LC III now gets the same direct-mode setup as the other Aura mainboards.
 - MSI laptop keyboard, the Raider light bar, and the GE68HX keyboard and light bar. Per-key or per-zone direct color. Nothing is saved.
 - Das Keyboard 4Q, 5Q, and 5QS. Per-key direct color, including the Q button. Nothing is saved. The key map follows the firmware layout, and falls back to the EU map when the firmware does not say.
+- EVision V2 keyboards, including the 75% board and the KeebMonkey WK870, and the Endorfy Omnis. Per-key direct color. A short refresh holds direct mode, and nothing is saved.
+- Fnatic Streak, miniStreak, and Streak65. Per-key direct color on the Streak and miniStreak. The Streak65 report carries the first LED. A keepalive holds direct mode, and nothing is saved.
+- Gigabyte Aorus 15, 16, and 17 laptop keyboard and backlight. The keyboard writes the 101-key custom frame. The backlight uses the seven-color palette, and black turns the brightness off. An unchanged frame is not written again.
+- Realtek RTL9201, RTL9210, and RTL9220 bridge strips. Direct color for the LEDs the bridge reports. Closing the device drops software control. Nothing is saved.
+- Epomaker TH80 Pro, wired and wireless, and the Attack Shark K86. One always-on color. The keyboard stores it, so an unchanged color is not written again. A 3151:4015 board whose name says Akko is left alone.
+- Glorious Model O, Model D, and the Everest GT-100. One static color, stored by the mouse as red, blue, green. An unchanged color is not written again.
 
 ### Fixed
 

@@ -228,6 +228,42 @@ pub fn discover(
                 crate::das_keyboard::DasKeyboard::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            detector if crate::evision_v2::handles(detector) => {
+                match crate::evision_v2::EVisionV2::open(api, info, binding.7) {
+                    Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
+            crate::fnatic_streak::DETECTOR => Some(
+                crate::fnatic_streak::FnaticStreak::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            detector if crate::gigabyte_aorus_laptop::handles(detector) => Some(
+                crate::gigabyte_aorus_laptop::AorusLaptop::open(api, info, detector, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::realtek_bridge::DETECTOR => {
+                match crate::realtek_bridge::RealtekBridge::open(api, info, binding.7) {
+                    Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
+            crate::royuan_legacy::DETECTOR => {
+                match crate::royuan_legacy::RoyuanLegacy::open(api, info, binding.7) {
+                    Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
+            crate::sinowealth_mouse::DETECTOR => {
+                match crate::sinowealth_mouse::SinowealthMouse::open(api, info, binding.7) {
+                    Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
             crate::asus_keyboard::DETECTOR => {
                 match crate::asus_keyboard::AsusAuraKeyboard::open(api, info, binding.7) {
                     Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),
