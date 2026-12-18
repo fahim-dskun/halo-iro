@@ -7,6 +7,7 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 ### Added
 
 - Roccat and Turtle Beach Vulcan keyboards (14 models), per key, direct mode only. Magma is five zones. The Vulcan II Mini remaps its key slots, and the Turtle Beach Vulcan II TKL Pro sends red, green, and blue planes. Nothing is saved to the keyboard.
+- MCHOSE Mix 87-III (`3837:300D`) per-key lighting, on the same direct protocol as the Ace 68 Turbo. It appears only while experimental devices are on, and the original lighting effect is restored when halo-iro releases the keyboard.
 
 ### Fixed
 
