@@ -1,6 +1,6 @@
 # USB device families not yet supported
 
-Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 73 of 268 OpenRGB USB controller families, covering 788 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
+Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 98 of 268 OpenRGB USB controller families, covering 888 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
 
 Each family below has its own wire protocol. Port one at a time from the OpenRGB controller source, test it against captured reports, and gate it behind experimental devices until someone confirms it on hardware.
 
@@ -8,26 +8,10 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 
 | Family (OpenRGB detector) | Models | Examples |
 | --- | ---: | --- |
-| `GaiZhongGaiKeyboardControllers` | 9 | GaiZhongGai 68+4 PRO, GaiZhongGai 42 PRO, GaiZhongGai LightBoard … |
-| `LogitechWireless` | 9 | Logitech G900 Wireless Gaming Mouse, Logitech G403 Wireless Gaming Mouse, Logitech Powerplay Mat … |
-| `AresonControllers` | 8 | Redragon M901P-KS (Wireless), Redragon M901P-KS, ZET GAMING Edge Air Pro (Wireless) … |
-| `Lenovo4ZoneUSBControllers` | 8 | Lenovo 5 2020, Lenovo 5 2021 Ideapad, Lenovo Ideapad 3-15ach6 … |
-| `AsusAuraUSBMonitor` | 7 | ASUS ROG Strix XG32VQ, ASUS ROG Strix XG279Q, ASUS ROG Strix XG27W … |
-| `AsusMonitorControllers` | 7 | Asus ROG Aura Monitor Light Bar, Asus ROG SWIFT PG32UCDM, Asus ROG STRIX XG27AQDMG … |
-| `LenovoLegionUSBControllersGen7And8` | 7 | Lenovo Legion 5 Gen 10, Lenovo Legion 7 Gen 10, Lenovo Legion 7S Gen 7 … |
-| `BloodyMouseControllers` | 5 | Bloody W90 Max, Bloody W60 Pro, Bloody W90 Pro … |
 | `LenovoLegionUSBControllers` | 5 | Lenovo Legion Y740, Lenovo Legion 7 Gen 5, Lenovo Legion 7S Gen 5 … |
-| `RazerKrakenV3Controllers` | 5 | Razer Kraken V3 HyperSense, Razer Kraken V3 X, Razer Kraken V3 … |
-| `CoolerMasterV3Keyboards` | 4 | Cooler Master CK351, Cooler Master CK721, Cooler Master MK721 … |
 | `InstantMouseControllers` | 4 | Advanced GTA 250 USB Gaming Mouse, AntEsports GM600 USB Gaming Mouse, Anko KM43243952 USB Gaming Mouse … |
 | `MSILaptop` | 4 | MSI Laptop Keyboard, MSI GE68HX Keyboard, MSI GE68HX Lightbar … |
-| `RazerKrakenControllers` | 4 | Razer Kraken 7.1, Razer Kraken 7.1 Chroma, Razer Kraken 7.1 V2 … |
-| `RazerKrakenV4Controllers` | 4 | Razer Kraken V4 (Wired), Razer Kraken V4 (Wireless), Razer Kraken Kitty V3 Pro (Wired) … |
 | `AsusAuraUSBHeadsetStand` | 3 | ASUS ROG Throne QI, ASUS ROG Throne, ASUS ROG Throne QI GUNDAM |
-| `CoolerMasterARGBGen2A1` | 3 | Cooler Master ARGB Gen 2 A1, Cooler Master ARGB Gen 2 A1 V2, Cooler Master ARGB Gen 2 A1 Mini |
-| `CoolerMasterMouse` | 3 | Cooler Master MM530, Cooler Master MM720, Cooler Master MM730 |
-| `CoolerMasterMousemats` | 3 | Cooler Master MP750 Medium, Cooler Master MP750 Large, Cooler Master MP750 XL |
-| `CoolerMasterV1Keyboards` | 3 | Cooler Master MasterKeys Pro L, Cooler Master MasterKeys Pro S, Cooler Master MasterKeys Pro L White |
 | `DasKeyboardControllers` | 3 | Das Keyboard 5Q RGB, Das Keyboard 4Q RGB, Das Keyboard 5QS RGB |
 | `EVisionV2Keyboards` | 3 | EVision Keyboard 320F:5041, EVision Keyboard 320F:5055, KeebMonkey WK870 |
 | `FnaticStreakKeyboard` | 3 | Fnatic Streak, Fnatic miniStreak, Fnatic Streak65 |
@@ -43,8 +27,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `AsusAuraUSBRyuoAIO` | 2 | ASUS ROG Ryuo AIO, ASUS ROG Ryujin AIO |
 | `AsusAuraUSBSpatha` | 2 | ASUS ROG Spatha Wired, ASUS ROG Spatha Wireless |
 | `AsusROGAlly` | 2 | ASUS ROG Ally, ASUS ROG Ally X |
-| `CoolerMasterGPU` | 2 | Cooler Master Radeon RX 6000 GPU, Cooler Master Radeon RX 6900 GPU |
-| `CoolerMasterMonitor` | 2 | Cooler Master GM27-FQS ARGB Monitor, Cooler Master GM34-CWQ ARGB Monitor |
 | `CorsairVoidControllers` | 2 | Corsair Void Pro Wireless, Corsair Void Pro USB |
 | `DuckyKeyboardControllers` | 2 | Ducky Shine 7/Ducky One 2 RGB, Ducky One 2 RGB TKL |
 | `EVGAKeyboardControllers` | 2 | EVGA Z15 Keyboard, EVGA Z20 Keyboard |
@@ -98,11 +80,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `ClevoKeyboard8291` | 1 | Clevo Keyboard (ITE 8291) |
 | `ClevoKeyboard829x` | 1 | Clevo Keyboard (ITE 829x) |
 | `ClevoLightbarControllers` | 1 | CLEVO Lightbar |
-| `CoolerMasterGD160` | 1 | Cooler Master GD160 ARGB Gaming Desk |
-| `CoolerMasterMouse711` | 1 | Cooler Master MM711 |
-| `CoolerMasterMouse712` | 1 | Cooler Master MM712 |
-| `CoolerMasterRGB` | 1 | Cooler Master RGB |
-| `CoolerMasterSmallARGB` | 1 | Cooler Master Small ARGB |
 | `CorsairK55RGBPROXTControllers` | 1 | Corsair K55 RGB PRO XT |
 | `Cougar700kEvo` | 1 | Cougar 700K EVO Gaming Keyboard |
 | `CougarRevengerSTControllers` | 1 | Cougar Revenger ST |
@@ -170,8 +147,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 | `OKSKeyboardControllers` | 1 | OKS Optical Axis RGB |
 | `PatriotViperMouseControllers` | 1 | Patriot Viper V550 |
 | `PoseidonZRGBControllers` | 1 | Thermaltake Poseidon Z RGB |
-| `RazerARGBControllers` | 1 | Razer Chroma Addressable RGB Controller |
-| `RazerHanboControllers` | 1 | Razer Hanbo Chroma |
 | `RealtekARGBControllers` | 1 | RTL9209 |
 | `RobobloqLightStripController` | 1 | Robobloq Monitor Light Strip |
 | `RoccatBurstCoreControllers` | 1 | Roccat Burst Core |

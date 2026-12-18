@@ -54,8 +54,92 @@ pub fn discover(
                 crate::cooler_master_v2::CoolerMasterV2Keyboard::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
+            crate::cooler_master_mouse::DETECTOR => Some(
+                crate::cooler_master_mouse::CoolerMasterMouse::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_mm711::DETECTOR => Some(
+                crate::cooler_master_mm711::CoolerMasterMm711::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_mm712::DETECTOR => Some(
+                crate::cooler_master_mm712::CoolerMasterMm712::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_mp750::DETECTOR => Some(
+                crate::cooler_master_mp750::CoolerMasterMp750::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_rgb::DETECTOR => Some(
+                crate::cooler_master_rgb::CoolerMasterRgb::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_gpu::DETECTOR => Some(
+                crate::cooler_master_gpu::CoolerMasterGpu::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_monitor::DETECTOR => Some(
+                crate::cooler_master_monitor::CoolerMasterMonitor::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_gd160::DETECTOR => Some(
+                crate::cooler_master_gd160::CoolerMasterGd160::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_small_argb::DETECTOR => Some(
+                crate::cooler_master_small_argb::CoolerMasterSmallArgb::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_v1::DETECTOR => Some(
+                crate::cooler_master_v1::CoolerMasterV1Keyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_v3::DETECTOR => Some(
+                crate::cooler_master_v3::CoolerMasterV3Keyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::razer_kraken::DETECTOR => Some(
+                crate::razer_kraken::RazerKraken::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::razer_kraken_v3::DETECTOR => Some(
+                crate::razer_kraken_v3::RazerKrakenV3::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::razer_kraken_v4::DETECTOR => Some(
+                crate::razer_kraken_v4::RazerKrakenV4::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::razer_hanbo::DETECTOR => Some(
+                crate::razer_hanbo::RazerHanbo::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::razer_argb::DETECTOR => Some(
+                crate::razer_argb::RazerArgb::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::cooler_master_argb_gen2::DETECTOR => Some(
+                crate::cooler_master_argb_gen2::CoolerMasterArgbGen2::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::evision::DETECTOR => Some(
                 crate::evision::EVisionKeyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::gai_zhong_gai::DETECTOR => Some(
+                crate::gai_zhong_gai::GaiZhongGai::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::lenovo_legion_gen7::DETECTOR => Some(
+                crate::lenovo_legion_gen7::LenovoLegionGen7::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::lenovo_4zone::DETECTOR => Some(
+                crate::lenovo_4zone::Lenovo4Zone::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::logitech_lightspeed::DETECTOR => Some(
+                crate::logitech_lightspeed::LogitechLightspeed::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
             crate::roccat_vulcan::DETECTOR => Some(
@@ -68,6 +152,22 @@ pub fn discover(
             ),
             crate::cherry::DETECTOR => Some(
                 crate::cherry::CherryKeyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::bloody_mouse::DETECTOR => Some(
+                crate::bloody_mouse::BloodyMouse::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::asus_monitor::DETECTOR => Some(
+                crate::asus_monitor::AsusMonitor::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::asus_aura_monitor::DETECTOR => Some(
+                crate::asus_aura_monitor::AsusAuraMonitor::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::areson::DETECTOR => Some(
+                crate::areson::AresonMouse::open(api, info, binding.7)
                     .map(|d| Box::new(d) as Box<dyn RgbDevice>),
             ),
             crate::asus_mouse::DETECTOR => {

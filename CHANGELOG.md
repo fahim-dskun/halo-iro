@@ -4,6 +4,34 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+### Added
+
+- GaiZhongGai keyboards, keypads, the dial, the light board and both RGB hubs (9 models). Colors are GRB and are not saved. Closing the device restores its own effect. The numpads and the dial only expose the LEDs that are actually sent.
+- Logitech Lightspeed wireless mice and the Powerplay mat (9 models). Each light is its own zone. Feature page 0x8070 is direct and is not saved. Feature page 0x8071 keeps OpenRGB's persistence bit, so that page stays in Static Only and an unchanged color is not written again.
+- Areson mice sold as Redragon and ZET GAMING (8 models). One static color. The mouse saves it, so an unchanged color is not written again.
+- Lenovo Legion and IdeaPad four-zone keyboards (8 models). Direct color only, four zones left to right. Nothing is saved.
+- ASUS Aura monitor backlights (7 models). Three LEDs, sent as red, blue, then green. The XG279Q uses a different address. Nothing is saved.
+- Newer ASUS ROG monitors and the Aura monitor light bar (7 models). The LED count is read from the monitor. Direct color only, and nothing is saved.
+- Lenovo Legion keyboards from generation 7 through 10 (7 models). Direct color per key, plus the neon strip and, on some models, the logo and vents. Generation 10 repeats the direct-mode command before each frame. The Legion 5 Gen 10 has no direct mode, so its colors are static and an unchanged frame is not written again.
+- A4Tech Bloody mice and the MP 50RS mouse pad (5 models). Direct color, placed by each model's LED slot. Nothing is saved.
+- Cooler Master MM530, MM720, and MM730. Direct color for the wheel, the buttons on the MM530, and the logo. Nothing is saved.
+- Cooler Master MM711. Direct color for the wheel and the logo. The mouse saves it, so an unchanged frame is not written again.
+- Cooler Master MM712. One logo LED. Direct mode is enabled first. The mouse saves the color, so an unchanged frame is not written again.
+- Cooler Master MP750 Medium, Large, and XL. One static color. The pad saves it, so an unchanged color is not written again.
+- Cooler Master RGB controller. Four ports, sent as Multiple mode. The controller saves them, so an unchanged frame is not written again.
+- Cooler Master Radeon RX 6000 and RX 6900. One logo LED in direct mode. The RX 6900 also sends that color as its second colour. Nothing is saved.
+- Cooler Master GM27-FQS and GM34-CWQ. 47-LED direct color. The monitor saves it, so an unchanged frame is not written again.
+- Cooler Master GD160. Front and back, 96 LEDs each. The desk is reset on open, then software mode carries the color. It saves the color, so an unchanged frame is not written again.
+- Cooler Master Small ARGB controller. The strip length is sent before the color, from 1 to 48 LEDs. The controller saves it, so an unchanged frame is not written again.
+- Cooler Master MasterKeys Pro L, Pro S, and Pro L White. Per-key color. The Pro L White uses the Pro S map. The keyboard saves the colors, so an unchanged frame is not written again.
+- Cooler Master CK351, CK721, CK721 LINE, and MK721, including the wireless dongles. Per-key color. Dongle reports are the shorter size and wait between packets. The keyboard saves the colors, so an unchanged frame is not written again.
+- Cooler Master ARGB Gen 2 A1, A1 V2, and A1 Mini. Ports are discovered as Gen 1 or Gen 2. Direct color repeats every 40 ms, because the hub drops it when the reports stop. Closing the hub leaves realtime mode. Nothing is saved.
+- Razer Kraken 7.1, 7.1 Chroma, 7.1 V2, and Ultimate. One static color. The original 7.1 only sends the effect byte. The headset saves the color, so an unchanged frame is not written again.
+- Razer Kraken V3, V3 X, V3 HyperSense, Kitty V2 Pro, and Kitty Black Edition V2. Direct color, one LED on the V3 models and four on the Kitty editions. Nothing is saved.
+- Razer Kraken V4 and Kitty V3 Pro, wired and wireless. Nine headset LEDs, plus one ear LED on the Kitty. Wireless reports set the wireless flag. Nothing is saved.
+- Razer Hanbo Chroma. Pump and three fans, sent as green, red, blue after the direct-mode handshake. The cooler saves the colors, so an unchanged zone is not written again.
+- Razer Chroma Addressable RGB Controller. Six resizable channels, up to 80 LEDs each. Channel lengths go out on the command interface and colors on the second interface. The controller saves the frame, so an unchanged frame is not written again.
+
 ## 1.1.1 (2026-12-18)
 
 See the [v1.1.1 release notes](docs/release-v1.1.1.md).
