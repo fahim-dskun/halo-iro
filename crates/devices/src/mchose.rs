@@ -7,12 +7,17 @@
 //! Live colors use the volatile "music" command (0xDD) and only show while the active profile's
 //! lighting effect is Custom (0). Opening the driver switches that profile to Custom; dropping it
 //! writes the user's original lighting settings back.
+//!
+//! The music overlay lapses back to the profile's stored Custom colors when no new colors
+//! arrive, so a keepalive thread resends the last frame after half a second without writes.
 use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, DeviceSyncMode,
     Point2D, RgbDevice,
 };
 use hidapi::{DeviceInfo, HidApi, HidDevice};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const VID: u16 = 0x3837;
 const PID: u16 = 0x3026;
@@ -34,6 +39,8 @@ const CUSTOM_EFFECT: u8 = 0;
 /// Light slots sent per frame: five full color chunks, covering the highest used slot (85).
 const LIGHT_SLOTS: usize = 90;
 const REPLY_TIMEOUT_MS: i32 = 200;
+/// Longest silence before the last frame is sent again.
+const KEEPALIVE: Duration = Duration::from_millis(500);
 
 /// Per-key lights as (name, light slot, key center x, key center y) in key units. Slots come from
 /// M HUB's Ace 68 Turbo default-key table and centers from its `layout-ace68_turbo_16k` layout;
@@ -287,12 +294,40 @@ fn send_colors(hid: &mut impl Transport, colors: &[Color]) -> Result<(), DeviceE
     Ok(())
 }
 
+/// State shared with the keepalive thread.
+struct Shared {
+    handle: HidDevice,
+    last: Option<Vec<Color>>,
+    sent_at: Instant,
+}
+
 pub struct MchoseAce68Driver {
     descriptor: DeviceDescriptor,
-    handle: Mutex<HidDevice>,
+    shared: Arc<Mutex<Shared>>,
+    stop: Arc<AtomicBool>,
+    keepalive: Option<std::thread::JoinHandle<()>>,
     takeover: Option<Takeover>,
     positions: Vec<Point2D>,
-    last: Option<Vec<Color>>,
+}
+
+/// Resends the last frame whenever the engine has been quiet for `KEEPALIVE`.
+fn keepalive(shared: &Mutex<Shared>, stop: &AtomicBool) {
+    while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(100));
+        let Ok(mut s) = shared.lock() else {
+            return;
+        };
+        if s.sent_at.elapsed() < KEEPALIVE {
+            continue;
+        }
+        let Some(frame) = s.last.clone() else {
+            continue;
+        };
+        s.sent_at = Instant::now();
+        if let Err(e) = send_colors(&mut s.handle, &frame) {
+            eprintln!("MCHOSE keepalive: {e}");
+        }
+    }
 }
 
 impl MchoseAce68Driver {
@@ -324,12 +359,23 @@ impl MchoseAce68Driver {
         };
         let mut handle = api.open_path(info.path()).map_err(io)?;
         let takeover = take_over(&mut handle)?;
+        let shared = Arc::new(Mutex::new(Shared {
+            handle,
+            last: None,
+            sent_at: Instant::now(),
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
+            std::thread::spawn(move || keepalive(&shared, &stop))
+        };
         Ok(Some(Self {
             descriptor: Self::descriptor_info(),
-            handle: Mutex::new(handle),
+            shared,
+            stop,
+            keepalive: Some(thread),
             takeover,
             positions: key_positions(),
-            last: None,
         }))
     }
 }
@@ -351,26 +397,31 @@ impl RgbDevice for MchoseAce68Driver {
         if channel_index != 0 {
             return Err(DeviceError::InvalidChannel(channel_index));
         }
-        if self.last.as_deref() == Some(leds) {
+        let mut s = self.shared.lock().map_err(io)?;
+        if s.last.as_deref() == Some(leds) {
             return Ok(());
         }
-        let handle = self.handle.get_mut().map_err(io)?;
-        self.last = None;
-        send_colors(handle, leds)?;
-        self.last = Some(leds.to_vec());
+        s.last = None;
+        s.sent_at = Instant::now();
+        send_colors(&mut s.handle, leds)?;
+        s.last = Some(leds.to_vec());
         Ok(())
     }
 }
 
 impl Drop for MchoseAce68Driver {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.keepalive.take() {
+            let _ = thread.join();
+        }
         let Some(takeover) = self.takeover.take() else {
             return;
         };
-        let Ok(handle) = self.handle.get_mut() else {
+        let Ok(mut s) = self.shared.lock() else {
             return;
         };
-        if let Err(e) = write_func_config(handle, takeover.profile, &takeover.original) {
+        if let Err(e) = write_func_config(&mut s.handle, takeover.profile, &takeover.original) {
             eprintln!("MCHOSE: could not restore the original lighting effect: {e}");
         }
     }

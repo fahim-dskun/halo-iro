@@ -4,6 +4,10 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+### Fixed
+
+- MCHOSE Ace 68 Turbo 16K: a still color no longer fades back to white after a moment. The keyboard drops live colors when they stop arriving, so halo-iro now resends the current colors after half a second without a change.
+
 ## 1.1.0 (2026-12-18)
 
 See the [v1.1 release notes](docs/release-v1.1.0.md).
