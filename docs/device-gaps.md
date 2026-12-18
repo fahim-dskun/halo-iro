@@ -1,6 +1,6 @@
 # USB device families not yet supported
 
-Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 141 of 268 OpenRGB USB controller families, covering 959 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
+Generated from OpenRGB's USB detector table in `crates/devices/src/generated_ids.rs` and the drivers in `crates/devices/src`. halo-iro handles 143 of 268 OpenRGB USB controller families, covering 966 of 1124 named models. The ASUS ROG Claymore is the one model in a handled family that is still missing: it needs a remote-control handshake and numpad detection. Windows Dynamic Lighting (LampArray) devices work through the generic LampArray path regardless of family.
 
 Each family below has its own wire protocol. Port one at a time from the OpenRGB controller source, test it against captured reports, and gate it behind experimental devices until someone confirms it on hardware.
 
@@ -8,8 +8,6 @@ SMBus, PCI and GPU families, network lights and SignalRGB plugins are tracked se
 
 | Family (OpenRGB detector) | Models | Examples |
 | --- | ---: | --- |
-| `MSILaptop` | 4 | MSI Laptop Keyboard, MSI GE68HX Keyboard, MSI GE68HX Lightbar … |
-| `DasKeyboardControllers` | 3 | Das Keyboard 5Q RGB, Das Keyboard 4Q RGB, Das Keyboard 5QS RGB |
 | `EVisionV2Keyboards` | 3 | EVision Keyboard 320F:5041, EVision Keyboard 320F:5055, KeebMonkey WK870 |
 | `FnaticStreakKeyboard` | 3 | Fnatic Streak, Fnatic miniStreak, Fnatic Streak65 |
 | `GigabyteAorusLaptopBacklightControllers` | 3 | Gigabyte Aorus 17X Backlight, Gigabyte Aorus 15BKF Backlight, Gigabyte Aorus 16X Backlight |

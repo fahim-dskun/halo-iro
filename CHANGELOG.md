@@ -29,6 +29,8 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - ASUS Sagaris GK1100. One 4-bit color, then static mode. The keyboard stores it, so an unchanged color is not written again.
 - ASUS ROG Strix Claw. The scroll wheel and the logo are on or off. There is no color byte. The mouse stores that state, so an unchanged frame is not written again.
 - ASUS ROG Aura Terminal and ROG Strix LC III. Both use the existing Aura motherboard path. The LC III now gets the same direct-mode setup as the other Aura mainboards.
+- MSI laptop keyboard, the Raider light bar, and the GE68HX keyboard and light bar. Per-key or per-zone direct color. Nothing is saved.
+- Das Keyboard 4Q, 5Q, and 5QS. Per-key direct color, including the Q button. Nothing is saved. The key map follows the firmware layout, and falls back to the EU map when the firmware does not say.
 
 ### Fixed
 

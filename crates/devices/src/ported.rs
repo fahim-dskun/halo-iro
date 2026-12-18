@@ -220,6 +220,14 @@ pub fn discover(
                     Err(e) => Some(Err(e)),
                 }
             }
+            crate::msi_laptop::DETECTOR => Some(
+                crate::msi_laptop::MsiLaptop::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
+            crate::das_keyboard::DETECTOR => Some(
+                crate::das_keyboard::DasKeyboard::open(api, info, binding.7)
+                    .map(|d| Box::new(d) as Box<dyn RgbDevice>),
+            ),
             crate::asus_keyboard::DETECTOR => {
                 match crate::asus_keyboard::AsusAuraKeyboard::open(api, info, binding.7) {
                     Ok(Some(d)) => Some(Ok(Box::new(d) as Box<dyn RgbDevice>)),

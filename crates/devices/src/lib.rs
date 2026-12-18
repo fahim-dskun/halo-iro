@@ -24,6 +24,7 @@ pub mod corsair_hydro;
 pub mod corsair_icue_link;
 pub mod corsair_peripheral;
 pub mod corsair_v2;
+pub mod das_keyboard;
 #[cfg(windows)]
 mod dimms;
 pub mod drgb;
@@ -47,6 +48,7 @@ pub mod logitech;
 pub mod logitech_lightspeed;
 pub mod mchose;
 pub mod msi_gpu;
+pub mod msi_laptop;
 pub mod network;
 pub mod nollie;
 pub mod peripherals;
