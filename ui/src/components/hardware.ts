@@ -6,7 +6,7 @@ import { getHardwarePalette, type HardwarePalette } from '../themes.ts';
 type Key = Point & { w: number; h: number };
 type Ctx = CanvasRenderingContext2D;
 export type Layout = {
-  kind: 'keyboard' | 'ram' | 'fan' | 'gpu' | 'strip';
+  kind: 'keyboard' | 'ram' | 'fan' | 'gpu' | 'strip' | 'bulb' | 'panel' | 'bar';
   category?: DeviceCategory;
   template?: DeviceTemplate;
   points: Key[];
@@ -19,6 +19,18 @@ export type Layout = {
 
 const DEFAULT_PALETTE = getHardwarePalette('dark');
 
+function lightText(d: ChannelMapping) {
+  return `${d.device_id ?? ''} ${d.hardware_label ?? ''} ${d.auto_nickname ?? ''} ${d.nickname ?? ''}`.toLowerCase();
+}
+
+export function isNetworkLight(d: ChannelMapping) {
+  return (d.device_id ?? '').startsWith('net-') || d.bus === 'NetworkWled';
+}
+
+export function previewLedCount(d: ChannelMapping) {
+  return shape(d) === 'bulb' ? 1 : Math.max(1, d.led_count);
+}
+
 export function shape(d: ChannelMapping): Layout['kind'] {
   if (d.template === 'keyboard' || d.category === 'keyboard') return 'keyboard';
   if (d.template === 'ram_stick' || d.category === 'ram') return 'ram';
@@ -29,6 +41,12 @@ export function shape(d: ChannelMapping): Layout['kind'] {
     return 'fan';
   }
   if (d.template === 'gpu' || d.category === 'gpu') return 'gpu';
+  if (isNetworkLight(d)) {
+    const text = lightText(d);
+    if (text.includes('nanoleaf')) return 'panel';
+    if (text.includes('elgato')) return 'bar';
+    if (d.led_count <= 1 || /yeelight|wiz|govee|lifx|hue|kasa|bulb/.test(text)) return 'bulb';
+  }
   return 'strip';
 }
 
@@ -90,8 +108,8 @@ function keyboard(n: number): Key[] {
 
 export function geometry(dev: ChannelMapping, width: number, height: number): Layout {
   const kind = shape(dev);
-  const n = Math.max(1, dev.led_count);
-  const ratio = { keyboard: 2.48, ram: 0.245, fan: 1, gpu: 3.7, strip: 7 }[kind];
+  const n = previewLedCount(dev);
+  const ratio = { keyboard: 2.48, ram: 0.245, fan: 1, gpu: 3.7, strip: 7, bulb: 1, panel: 1, bar: 2.6 }[kind];
   const w = Math.min(width, height * ratio) * 0.94;
   const h = w / ratio;
   const cx = width / 2;
@@ -125,6 +143,24 @@ export function geometry(dev: ChannelMapping, width: number, height: number): La
     }
     const f = (i + 0.5) / n - 0.5;
     if (kind === 'ram') return { x: cx - w * 0.08, y: cy + f * h * 0.9, w: w * 0.44, h: (h * 0.83) / n };
+    if (kind === 'bulb') {
+      const bulb = bulbMetrics(w, h, cx, cy);
+      return { x: bulb.x, y: bulb.domeY, w: bulb.domeW, h: bulb.domeH };
+    }
+    if (kind === 'bar') return { x: cx + f * w * 0.78, y: cy, w: (w * 0.72) / n, h: h * 0.42 };
+    if (kind === 'panel') {
+      const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+      const rows = Math.max(1, Math.ceil(n / cols));
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const size = Math.min(w / (cols + 0.4), h / (rows + 0.4)) * 0.78;
+      return {
+        x: cx + (col - (cols - 1) / 2) * size * 1.05,
+        y: cy + (row - (rows - 1) / 2) * size * 0.92,
+        w: size,
+        h: size,
+      };
+    }
     return { x: cx + f * w * 0.93, y: cy - (kind === 'gpu' ? h * 0.31 : 0), w: (w * 0.86) / n, h: h * (kind === 'gpu' ? 0.13 : 0.52) };
   });
   const radius = Math.max(0.2, Math.min(...points.map((p) => Math.min(p.w, p.h))) * 0.54);
@@ -135,6 +171,89 @@ function rect(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath();
   c.roundRect(x - w / 2, y - h / 2, w, h, r);
   c.fill();
+}
+
+function bulbMetrics(w: number, h: number, x: number, y: number) {
+  const domeR = w * 0.22;
+  const domeY = y - h * 0.18;
+  const bodyTop = domeY + domeR * 0.02;
+  const bodyBottom = y + h * 0.14;
+  const bodyTopW = domeR * 1.96;
+  const bodyBottomW = domeR * 1.28;
+  const screwTop = bodyBottom + h * 0.01;
+  const screwBottom = y + h * 0.38;
+  const screwW = domeR * 0.86;
+  return {
+    x,
+    y,
+    domeR,
+    domeY,
+    domeW: domeR * 2,
+    domeH: domeR * 2,
+    top: domeY - domeR,
+    bodyTop,
+    bodyBottom,
+    bodyTopW,
+    bodyBottomW,
+    screwTop,
+    screwBottom,
+    screwW,
+  };
+}
+
+function bulbBody(c: Ctx, bulb: ReturnType<typeof bulbMetrics>) {
+  const { x, bodyTop, bodyBottom, bodyTopW, bodyBottomW } = bulb;
+  const mid = bodyTop + (bodyBottom - bodyTop) * 0.55;
+  c.beginPath();
+  c.moveTo(x - bodyTopW / 2, bodyTop);
+  c.lineTo(x + bodyTopW / 2, bodyTop);
+  c.bezierCurveTo(x + bodyTopW / 2, mid, x + bodyBottomW / 2 + bodyTopW * 0.04, bodyBottom - (bodyBottom - bodyTop) * 0.2, x + bodyBottomW / 2, bodyBottom);
+  c.quadraticCurveTo(x, bodyBottom + (bodyBottom - bodyTop) * 0.06, x - bodyBottomW / 2, bodyBottom);
+  c.bezierCurveTo(x - bodyBottomW / 2 - bodyTopW * 0.04, bodyBottom - (bodyBottom - bodyTop) * 0.2, x - bodyTopW / 2, mid, x - bodyTopW / 2, bodyTop);
+  c.closePath();
+}
+
+function bulbDome(c: Ctx, bulb: ReturnType<typeof bulbMetrics>) {
+  const { x, domeY, domeR } = bulb;
+  c.beginPath();
+  c.arc(x, domeY, domeR, Math.PI * 1.02, -Math.PI * 0.02);
+  c.quadraticCurveTo(x, domeY + domeR * 0.18, x - domeR, domeY);
+  c.closePath();
+}
+
+function bulbScrew(c: Ctx, bulb: ReturnType<typeof bulbMetrics>, palette: HardwarePalette) {
+  const { x, screwTop, screwBottom, screwW, bodyBottomW } = bulb;
+  c.fillStyle = palette.bladeBg;
+  c.beginPath();
+  c.moveTo(x - bodyBottomW * 0.38, bulb.bodyBottom - 1);
+  c.lineTo(x + bodyBottomW * 0.38, bulb.bodyBottom - 1);
+  c.lineTo(x + screwW / 2, screwTop + (screwBottom - screwTop) * 0.12);
+  c.lineTo(x - screwW / 2, screwTop + (screwBottom - screwTop) * 0.12);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = palette.caseBorder;
+  c.lineWidth = 1;
+  c.stroke();
+  c.fillStyle = palette.ledOffRing;
+  c.beginPath();
+  c.moveTo(x - screwW / 2, screwTop);
+  c.lineTo(x + screwW / 2, screwTop);
+  c.lineTo(x + screwW * 0.34, screwBottom - screwW * 0.16);
+  c.quadraticCurveTo(x, screwBottom + screwW * 0.1, x - screwW * 0.34, screwBottom - screwW * 0.16);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.strokeStyle = palette.hubBg;
+  c.lineWidth = 1.15;
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.55) / 4.4;
+    const yy = screwTop + (screwBottom - screwTop - screwW * 0.22) * t;
+    const half = screwW * (0.48 - t * 0.08);
+    c.beginPath();
+    c.moveTo(x - half, yy);
+    c.quadraticCurveTo(x, yy + screwW * 0.08, x + half, yy);
+    c.stroke();
+  }
 }
 
 export function drawCase(c: Ctx, layout: Layout, palette: HardwarePalette = DEFAULT_PALETTE) {
@@ -211,6 +330,24 @@ export function drawCase(c: Ctx, layout: Layout, palette: HardwarePalette = DEFA
   } else if (category === 'mouse' || template === 'mouse') {
     c.fillStyle = palette.wellBg;
     rect(c, x, y - h * 0.18, w * 0.09, h * 0.22, 3);
+  } else if (kind === 'bulb') {
+    const bulb = bulbMetrics(w, h, x, y);
+    bulbScrew(c, bulb, palette);
+    c.fillStyle = palette.hubBg;
+    bulbBody(c, bulb);
+    c.fill();
+    c.strokeStyle = palette.caseBorder;
+    c.lineWidth = 1.15;
+    c.stroke();
+    c.fillStyle = palette.wellBg;
+    bulbDome(c, bulb);
+    c.fill();
+    c.stroke();
+  } else if (kind === 'bar') {
+    c.fillStyle = palette.wellBg;
+    rect(c, x, y, w * 0.86, h * 0.42, h * 0.16);
+    c.strokeStyle = palette.caseBorder;
+    c.stroke();
   }
 }
 
@@ -257,6 +394,55 @@ export function drawLight(
       c.lineWidth = l.w * 0.014;
       c.stroke();
     }
+  }
+  if (l.kind === 'bulb') {
+    const bulb = bulbMetrics(l.w, l.h, l.center.x, l.center.y);
+    bulbDome(c, bulb);
+    if (peak) {
+      const glow = c.createLinearGradient(bulb.x, bulb.top, bulb.x, bulb.domeY + bulb.domeR * 0.2);
+      glow.addColorStop(0, 'rgb(' + [color.r, color.g, color.b].map((v) => Math.min(255, Math.round(v * boost + (255 - v * boost) * 0.35))).join(',') + ')');
+      glow.addColorStop(1, fill);
+      c.fillStyle = glow;
+    }
+    c.fill();
+    c.shadowBlur = 0;
+    c.save();
+    bulbDome(c, bulb);
+    c.clip();
+    c.fillStyle = peak ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)';
+    c.beginPath();
+    c.ellipse(bulb.x - bulb.domeR * 0.22, bulb.domeY - bulb.domeR * 0.28, bulb.domeR * 0.28, bulb.domeR * 0.16, -0.5, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+    c.strokeStyle = peak ? palette.caseBorder : palette.ledOffRing;
+    c.lineWidth = 1;
+    bulbDome(c, bulb);
+    c.stroke();
+    if (hover) {
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    return;
+  }
+  if (l.kind === 'panel') {
+    c.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (Math.PI / 3) * k - Math.PI / 6;
+      const px = x + Math.cos(a) * size * 0.48;
+      const py = y + Math.sin(a) * size * 0.48;
+      if (k === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fill();
+    c.shadowBlur = 0;
+    if (hover) {
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    return;
   }
   rect(c, x, y, w, h, l.kind === 'keyboard' ? size * 0.17 : size * 0.35);
   c.shadowBlur = 0;

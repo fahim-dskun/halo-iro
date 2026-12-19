@@ -221,6 +221,7 @@ pub(crate) struct Model {
     id: &'static str,
     pub(crate) name: &'static str,
     keys: KeyMap,
+    pub(crate) fully_supported: bool,
 }
 
 const ACE68: Model = Model {
@@ -228,6 +229,7 @@ const ACE68: Model = Model {
     id: "mchose-ace68-turbo",
     name: "Ace 68 Turbo 16K",
     keys: &KEYS,
+    fully_supported: false,
 };
 
 const MIX87: Model = Model {
@@ -235,6 +237,7 @@ const MIX87: Model = Model {
     id: "mchose-mix87-iii",
     name: "Mix 87-III",
     keys: &MIX87_KEYS,
+    fully_supported: true,
 };
 
 pub(crate) const MODELS: &[Model] = &[ACE68, MIX87];
@@ -464,7 +467,7 @@ impl MchoseKeyboard {
             model: model.name.into(),
             bus: DeviceBus::UsbHid,
             requires_pawnio: false,
-            fully_supported: false,
+            fully_supported: model.fully_supported,
             channels: vec![ChannelInfo {
                 default_sync_mode: DeviceSyncMode::FullDynamic,
                 index: 0,

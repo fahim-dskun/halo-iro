@@ -17,7 +17,7 @@ import {LedPreview, type Preview} from './components/LedPreview';
 import type {Effect} from './settings';
 import {listen} from '@tauri-apps/api/event';
 import {DeviceIcon, SetupWizard, label} from './components/DevicePanel';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
 import { DetectedConflict, effects, HaloConfig, SceneProfile } from './settings';
 import {
@@ -56,7 +56,7 @@ import {
   unpinPresetName,
 } from './presets';
 import { isIdentityCalibration, normalizeCalibration } from './calibration';
-import { ChannelMapping, ColorCalibration as ColorCalibrationSpec, ConflictItem, DeviceSyncMode, EffectKind, NetworkLightProtocol, NetworkLightTarget, PawnIoStatus } from './types';
+import { ChannelMapping, ColorCalibration as ColorCalibrationSpec, ConflictItem, DeviceSyncMode, EffectKind, NetworkLightTarget, PawnIoStatus } from './types';
 
 const channelKey = (dev: ChannelMapping) => `${dev.device_id}::${dev.channel_index}`;
 const syncMode = (dev: ChannelMapping) => dev.sync_mode ?? dev.default_sync_mode ?? 'full_dynamic';
@@ -227,17 +227,46 @@ export function App() {
   const [overlay,setOverlay]=useState<Overlay|null>(null);
   const resetDialog=React.useRef<HTMLDialogElement>(null);
   const [rerunSetup,setRerunSetup]=useState(false);
-  const [netDraft, setNetDraft] = useState<{
-    name: string;
-    protocol: NetworkLightProtocol;
-    host: string;
-    led_count: number;
-    universe: number;
-    token: string;
-  }>({ name: '', protocol: 'wled_drgb', host: '', led_count: 30, universe: 1, token: '' });
   const [profileStatus, setProfileStatus] = useState<string | null>(null);
   const [scanningLan, setScanningLan] = useState(false);
   const [lanScanNote, setLanScanNote] = useState<string | null>(null);
+  const [lanFound, setLanFound] = useState<NetworkLightTarget[]>([]);
+  const lanScanned = useRef(false);
+  async function scanLan() {
+    if (!desktop || scanningLan) return;
+    setScanningLan(true);
+    setLanScanNote(null);
+    try {
+      const found = await invoke<NetworkLightTarget[]>('discover_network_lights');
+      setLanFound(found);
+      setLanScanNote(found.length ? `${found.length} light${found.length === 1 ? '' : 's'} found` : 'No lights replied');
+    } catch (err) {
+      setLanScanNote(String(err));
+    } finally {
+      setScanningLan(false);
+    }
+  }
+  function saveLights(devices: NetworkLightTarget[]) {
+    return persist('set_network_devices', { devices });
+  }
+  function addLight(light: NetworkLightTarget) {
+    const existing = configRef.current?.network_devices ?? [];
+    const match = existing.find(v => v.protocol === light.protocol && v.host === light.host);
+    if (match) {
+      void saveLights(existing.map(v => v.id === match.id ? { ...v, enabled: true } : v));
+      return;
+    }
+    void saveLights([...existing, { ...light, enabled: true }]);
+  }
+  function enableLight(light: NetworkLightTarget) {
+    const existing = configRef.current?.network_devices ?? [];
+    void saveLights(existing.map(v => v.id === light.id ? { ...v, enabled: true } : v));
+  }
+  useEffect(() => {
+    if (tab !== 'home' || !desktop || !config || lanScanned.current) return;
+    lanScanned.current = true;
+    void scanLan();
+  }, [tab, desktop, config]);
   const [selectedKey, setSelectedKey] = useState('');
   const [calibrationKey, setCalibrationKey] = useState('');
   const [demoCalibrations, setDemoCalibrations] = useState<Record<string, ColorCalibrationSpec>>(() => {
@@ -1280,7 +1309,16 @@ export function App() {
           pins={pins} deletedBuiltins={deletedBuiltins} selectedBuiltin={selectedBuiltin}
           onPin={handlePinPreset} onUnpin={handleUnpinPreset} onDeletePreset={handleDeletePreset}
           onRestoreBuiltins={handleRestoreBuiltins}
-          quick={applyQuick} load={applyProfile} save={saveProfile}/>}
+          quick={applyQuick} load={applyProfile} save={saveProfile}
+          lights={{
+            scanning: scanningLan,
+            note: lanScanNote,
+            found: lanFound,
+            saved: config?.network_devices ?? [],
+            scan: () => void scanLan(),
+            add: addLight,
+            enable: enableLight,
+          }}/>}
         {tab==='bluetooth'&&!desktop&&<p className="hi-note mb-3">Bluetooth scanning is available in the Windows app.</p>}
         {tab==='bluetooth'&&(!desktop||config)&&<BluetoothStudio desktop={desktop} room={room} save={saveRoom} invoke={invoke} bluetooth={bluetooth}
           remove={address=>manageLight(address)} hide={address=>manageLight(address,true)}/>}
@@ -1370,81 +1408,7 @@ export function App() {
                   <ChevronDown size={15} className="chevron"/>
                 </summary>
                 <div className="settings-collapse-body">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    {lanScanNote ? <span className="opacity-75">{lanScanNote}</span> : <span className="opacity-60">WLED, DDP, E1.31, LIFX, Wiz, Govee, Yeelight, Hue</span>}
-                    <button type="button" disabled={busy || scanningLan} className="hi-action"
-                      onClick={async () => {
-                        setScanningLan(true);
-                        setLanScanNote(null);
-                        try {
-                          const found = await invoke<NetworkLightTarget[]>('discover_network_lights');
-                          const existing = config.network_devices ?? [];
-                          const seen = new Set(existing.map(v => `${v.protocol}::${v.host}`));
-                          const fresh = found.filter(v => !seen.has(`${v.protocol}::${v.host}`));
-                          if (fresh.length > 0) {
-                            await persist('set_network_devices', { devices: [...existing, ...fresh] });
-                            setLanScanNote(`Added ${fresh.length} light${fresh.length === 1 ? '' : 's'}`);
-                          } else {
-                            setLanScanNote(found.length > 0 ? 'All LAN lights already listed' : 'No LAN lights replied');
-                          }
-                        } catch (err) {
-                          setLanScanNote(String(err));
-                        } finally {
-                          setScanningLan(false);
-                        }
-                      }}>
-                      {scanningLan ? 'Scanning LAN…' : 'Scan LAN'}
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                    <input type="text" placeholder="Name" value={netDraft.name}
-                      onChange={e=>setNetDraft({...netDraft, name: e.target.value})}
-                      className="rounded-lg bg-[var(--field)] px-2.5 py-1.5"/>
-                    <select value={netDraft.protocol}
-                      onChange={e=>setNetDraft({...netDraft, protocol: e.target.value as NetworkLightProtocol})}
-                      className="rounded-lg bg-[var(--field)] px-2.5 py-1.5">
-                      <option value="wled_drgb">WLED DRGB (21324)</option>
-                      <option value="wled_warls">WLED WARLS (21324)</option>
-                      <option value="ddp">DDP (4048)</option>
-                      <option value="e131_sacn">sACN / E1.31 (5568)</option>
-                      <option value="lifx">LIFX LAN (56700)</option>
-                      <option value="philips_wiz">Philips Wiz (38899)</option>
-                      <option value="govee">Govee LAN (4003)</option>
-                      <option value="yeelight">Yeelight (55443)</option>
-                      <option value="elgato_light">Elgato Light (9123)</option>
-                      <option value="nanoleaf">Nanoleaf (16021)</option>
-                      <option value="philips_hue">Philips Hue (80)</option>
-                      <option value="kasa_smart">TP-Link Kasa (9999)</option>
-                    </select>
-                    <input type="text" placeholder="Host / IP" value={netDraft.host}
-                      onChange={e=>setNetDraft({...netDraft, host: e.target.value})}
-                      className="rounded-lg bg-[var(--field)] px-2.5 py-1.5"/>
-                    <input type="number" min={1} max={490} placeholder="LEDs" value={netDraft.led_count}
-                      onChange={e=>setNetDraft({...netDraft, led_count: Math.max(1, Number(e.target.value)||1)})}
-                      className="rounded-lg bg-[var(--field)] px-2.5 py-1.5"/>
-                    <input type="text" placeholder="Token (opt.)" value={netDraft.token}
-                      onChange={e=>setNetDraft({...netDraft, token: e.target.value})}
-                      className="rounded-lg bg-[var(--field)] px-2.5 py-1.5"/>
-                    <button type="button" disabled={busy || !netDraft.host.trim()}
-                      onClick={() => {
-                        const entry: NetworkLightTarget = {
-                          id: `${netDraft.protocol}-${Date.now()}`,
-                          name: netDraft.name.trim() || netDraft.host.trim(),
-                          protocol: netDraft.protocol,
-                          host: netDraft.host.trim(),
-                          led_count: netDraft.led_count,
-                          universe: netDraft.universe,
-                          token: netDraft.token.trim() || null,
-                          enabled: true,
-                        };
-                        const next = [...(config.network_devices ?? []), entry];
-                        setNetDraft({ name: '', protocol: netDraft.protocol, host: '', led_count: 30, universe: 1, token: '' });
-                        void persist('set_network_devices', { devices: next });
-                      }}
-                      className="hi-action hi-primary">
-                      Add Light
-                    </button>
-                  </div>
+                  <p className="hi-note">Add lights from Devices. A light that is on shows up there with the other devices.</p>
                   {(config.network_devices ?? []).length > 0 && (
                     <div className="space-y-1.5 pt-1">
                       {(config.network_devices ?? []).map((t) => (

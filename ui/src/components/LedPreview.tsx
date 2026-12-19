@@ -14,7 +14,7 @@ type Props={dev:ChannelMapping;scene:Effect;globals:Globals;enabled:boolean;larg
   paint?:(colors:Color[])=>void};
 const swatches=['#fff5df','#ff8193','#ffb675','#f4df68','#67deb3','#63cdff','#8798ff','#bf8cff','#ff90cb','#000000'];
 
-import {geometry,drawCase,drawLight,type Layout} from './hardware';
+import {geometry,drawCase,drawLight,previewLedCount,type Layout} from './hardware';
 import {getHardwarePalette} from '../themes';
 
 function fromOutput(c:Color|undefined, intensity:number):Color {
@@ -270,7 +270,7 @@ export const LedPreview=memo(function LedPreview({dev,scene,globals,enabled,larg
 
 const clamp01=(v:number)=>Math.min(1,Math.max(0,v));
 function generateLedPositions(dev: ChannelMapping): { x: number; y: number }[] {
-  const count = Math.max(1, dev.led_count);
+  const count = previewLedCount(dev);
   const radius = 0.08 * Math.min(3, Math.max(0.3, dev.scale ?? 1));
   const angle = ((dev.rotation_deg ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle);

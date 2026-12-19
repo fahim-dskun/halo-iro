@@ -1,6 +1,7 @@
 import {autoCount, toggleCount} from '../ledCount';
 import React, {useEffect, useRef, useState} from 'react';
-import {Keyboard, Mouse, Fan, Cpu, MemoryStick, CircuitBoard, Headphones, Cable, Square, Box, Droplets, EyeOff, Lock, ScanLine, Check, Unlock} from 'lucide-react';
+import {Keyboard, Mouse, Fan, Cpu, MemoryStick, CircuitBoard, Headphones, Cable, Square, Box, Droplets, EyeOff, Lock, ScanLine, Check, Unlock, Lightbulb} from 'lucide-react';
+import {shape} from './hardware';
 import type {ChannelMapping as Channel, CustomAnimationMode, CustomCycleMotion, DeviceSyncMode, DeviceCategory, DeviceTemplate, EffectKind} from '../types';
 import {effects, type Effect, type HaloConfig} from '../settings';
 
@@ -97,7 +98,7 @@ export function CustomModeControls({
 }
 
 export function DeviceIcon({device}:{device:Channel}) {
-  const Icon=categories[device.category??'other'][1];
+  const Icon=shape(device)==='bulb'?Lightbulb:categories[device.category??'other'][1];
   return <Icon size={17} strokeWidth={1.5} className="shrink-0"/>;
 }
 

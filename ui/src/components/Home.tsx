@@ -17,6 +17,8 @@ import {
   Unlock,
 } from 'lucide-react';
 import { DeviceIcon, effectLabels, keyOf, label, type Props as Panel } from './DevicePanel';
+import { AddLights } from './AddLights';
+import type { NetworkLightTarget } from '../types';
 import { type SceneProfile } from '../settings';
 import { hex, rgb, updateLights, visibleLights, type RoomConfig, type Strip } from '../room';
 import type { ChannelMapping, EffectKind } from '../types';
@@ -65,6 +67,15 @@ type Props = {
   load: (name: string) => void;
   quick: (preset: SceneProfile) => void;
   save: (name: string) => Promise<boolean>;
+  lights: {
+    scanning: boolean;
+    note: string | null;
+    found: NetworkLightTarget[];
+    saved: NetworkLightTarget[];
+    scan: () => void;
+    add: (light: NetworkLightTarget) => void;
+    enable: (light: NetworkLightTarget) => void;
+  };
 };
 
 function useSavedList(key: string, initial: string[]) {
@@ -533,17 +544,18 @@ export function Home(p: Props) {
   const devices = p.panel.devices.filter((d) => d.enabled);
   const connected = p.room.strips.filter((s) => s.connect && !s.hidden && p.bluetooth.status.links[s.address] === 'Connected').length;
 
-  function section(id: string, title: string, Icon: React.ComponentType<{ size?: string | number }>, body: React.ReactNode, note?: string, grow = false) {
+  function section(id: string, title: string, Icon: React.ComponentType<{ size?: string | number }>, body: React.ReactNode, note?: string, grow = false, action?: React.ReactNode) {
     const expanded = !closed.includes(id);
     return (
       <section className={'dash-section frosted-panel dash-' + id + (grow && expanded ? ' dash-grow' : '')} key={id} title={note}>
-        <h2>
+        <h2 className="dash-title-row">
           <button className="dash-heading" aria-controls={'dash-' + id} aria-expanded={expanded} onClick={() => toggle(id)}>
             <Icon size={20} />
             {title}
             {note && <small className="dash-note-hover">{note}</small>}
             <ChevronDown size={16} />
           </button>
+          {action}
         </h2>
         <div className="dash-reveal" id={'dash-' + id} aria-hidden={!expanded}>
           <div>
@@ -569,12 +581,21 @@ export function Home(p: Props) {
               ))}
             </div>
           ) : (
-            <button className="hi-action" onClick={() => p.go('hardware')}>
-              Open device setup
-            </button>
+            <p className="hi-note">No devices are visible yet.</p>
           ),
           devices.length + ' visible',
           true,
+          <AddLights
+            desktop={p.desktop}
+            busy={p.panel.busy}
+            scanning={p.lights.scanning}
+            note={p.lights.note}
+            found={p.lights.found}
+            saved={p.lights.saved}
+            onScan={p.lights.scan}
+            onAdd={p.lights.add}
+            onEnable={p.lights.enable}
+          />,
         )}
         {section(
           'presets',

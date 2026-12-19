@@ -4,6 +4,11 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+### Changed
+
+- MCHOSE Mix 87-III is no longer experimental. It is discovered even when experimental devices are off. The Ace 68 Turbo 16K stays experimental.
+- Scan LAN looks on each home network adapter, waits longer for replies, and searches the local subnet for Yeelight bulbs. Devices scans for lights, and a light that is added shows up there under its own name. Bulbs, Nanoleaf panels, Elgato bars, and LED strips each use their own preview.
+
 ## 1.1.6 (beta)
 
 ### Added

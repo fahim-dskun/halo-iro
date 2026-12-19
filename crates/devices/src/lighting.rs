@@ -449,6 +449,18 @@ fn classify(
     if d.id.contains("drunkdeer-a75") {
         return ("DrunkDeer A75 Keyboard".into(), Category::Keyboard, true);
     }
+    if d.bus == DeviceBus::NetworkWled {
+        let name = d.model.trim();
+        return (
+            if name.is_empty() {
+                format!("{} light", d.vendor)
+            } else {
+                name.to_string()
+            },
+            Category::LedStrip,
+            true,
+        );
+    }
     if info.requires_user_mapping {
         let label = if info.hardware_label.starts_with("LED") {
             "Lighting Zone"
@@ -581,19 +593,20 @@ impl Lighting {
             }
         }
         // Opening switches the active profile to its Custom effect (restored on drop).
-        if config.experimental_devices {
-            for model in crate::mchose::MODELS {
-                if yielded(0x3837, model.pid) {
-                    continue;
+        // Mix 87-III is confirmed. Ace 68 Turbo stays behind experimental devices.
+        for model in crate::mchose::MODELS {
+            if (!model.fully_supported && !config.experimental_devices)
+                || yielded(0x3837, model.pid)
+            {
+                continue;
+            }
+            match crate::mchose::MchoseKeyboard::open(&api, model) {
+                Ok(Some(d)) => {
+                    devices.push(Box::new(d));
+                    claimed.push(format!("3837:{:04x}", model.pid));
                 }
-                match crate::mchose::MchoseKeyboard::open(&api, model) {
-                    Ok(Some(d)) => {
-                        devices.push(Box::new(d));
-                        claimed.push(format!("3837:{:04x}", model.pid));
-                    }
-                    Ok(None) => (),
-                    Err(e) => eprintln!("MCHOSE {} discovery: {e}", model.name),
-                }
+                Ok(None) => (),
+                Err(e) => eprintln!("MCHOSE {} discovery: {e}", model.name),
             }
         }
         if !yielded(0x048d, 0x5711) {
@@ -2106,6 +2119,30 @@ mod tests {
             assert_eq!(cat, Category::Other);
             assert!(!known);
         }
+
+        let bulb = DeviceDescriptor {
+            is_webhid_peripheral: false,
+            default_sync_mode: DeviceSyncMode::FullDynamic,
+            id: "net-yeelight-192-168-0-58".into(),
+            vendor: "Yeelight".into(),
+            model: "yeelight bulb".into(),
+            bus: DeviceBus::NetworkWled,
+            requires_pawnio: false,
+            fully_supported: true,
+            channels: vec![ChannelInfo {
+                index: 0,
+                default_sync_mode: DeviceSyncMode::FullDynamic,
+                hardware_label: "yeelight bulb (192.168.0.58:55443)".into(),
+                default_led_count: 1,
+                max_led_count: 490,
+                resizable: false,
+                requires_user_mapping: true,
+            }],
+        };
+        let (name, cat, known) = classify(&bulb, &bulb.channels[0], None);
+        assert_eq!(name, "yeelight bulb");
+        assert_eq!(cat, Category::LedStrip);
+        assert!(known);
     }
 
     #[test]

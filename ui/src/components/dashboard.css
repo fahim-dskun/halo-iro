@@ -248,6 +248,41 @@
 
 .devices-grid, .tile-grid, .jump-grid { display: grid; gap: 14px; }
 .devices-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.dash-title-row { display: flex; align-items: center; }
+.dash-title-row .dash-heading { flex: 1; min-width: 0; }
+.dash-add-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 16px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field-subtle);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.dash-add-light:hover { background: var(--hover); }
+.add-light-dialog { width: min(420px, 92vw); padding: 20px; }
+.add-light-dialog[open] { display: grid; gap: 12px; }
+.add-light-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.add-light-head h2 { margin: 0; font-size: 1.15rem; }
+.add-light-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.add-light-row span { display: grid; min-width: 0; }
+.add-light-row small { color: var(--muted); font-size: 0.75rem; }
+.add-light-manual { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem) auto; gap: 8px; }
+@media (max-width: 520px) {
+  .add-light-manual { grid-template-columns: 1fr; }
+}
+.add-light-manual input, .add-light-manual select {
+  min-width: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  padding: 6px 10px;
+}
 
 .dash-device, .home-light, .preset-tile, .jump-grid button {
   min-width: 0;

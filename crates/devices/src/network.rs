@@ -6,9 +6,11 @@ use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, DeviceSyncMode,
     HaloConfig, NetworkLightProtocol, NetworkLightTarget, RgbDevice,
 };
+use std::io::ErrorKind;
 use std::io::Write;
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::Mutex;
+use std::thread;
 use std::time::{Duration, Instant};
 
 enum Transport {
@@ -447,8 +449,15 @@ pub fn discover(config: &HaloConfig) -> Vec<Box<dyn RgbDevice>> {
                     hardware_label: format!("{} ({}:{})", target.name, target.host, port),
                     default_led_count: led_count,
                     max_led_count: 490,
-                    resizable: true,
-                    requires_user_mapping: true,
+                    resizable: led_count > 1
+                        || matches!(
+                            target.protocol,
+                            NetworkLightProtocol::WledDrgb
+                                | NetworkLightProtocol::WledWarls
+                                | NetworkLightProtocol::Ddp
+                                | NetworkLightProtocol::E131Sacn
+                        ),
+                    requires_user_mapping: false,
                 }],
             },
             target: target.clone(),
@@ -461,180 +470,358 @@ pub fn discover(config: &HaloConfig) -> Vec<Box<dyn RgbDevice>> {
     out
 }
 
-/// Active LAN discovery via UDP broadcast / multicast (`< 900 ms` total window).
-/// Discovers Philips Wiz, Govee LAN, Yeelight, LIFX, and WLED / SSDP responders
-/// without requiring manual IP entry.
-pub fn discover_lan_targets() -> Vec<NetworkLightTarget> {
-    let mut found: Vec<NetworkLightTarget> = Vec::new();
-    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+const YEELIGHT_SEARCH: &[u8] = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1982\r\nMAN: \"ssdp:discover\"\r\nST: wifi_bulb\r\n\r\n";
+const SSDP_SEARCH: &[u8] = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n";
+const WIZ_SEARCH: &[u8] = br#"{"method":"getSystemConfig","params":{}}"#;
+const GOVEE_SEARCH: &[u8] = br#"{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}"#;
 
-    let mut push = |target: NetworkLightTarget| {
-        if seen.insert((target.host.clone(), format!("{:?}", target.protocol))) {
-            found.push(target);
-        }
+struct LanIf {
+    bind: Ipv4Addr,
+    broadcast: Option<Ipv4Addr>,
+    hosts: Vec<Ipv4Addr>,
+}
+
+fn light(
+    protocol: NetworkLightProtocol,
+    host: String,
+    port: u16,
+    name: String,
+    led_count: usize,
+) -> NetworkLightTarget {
+    let kind = match protocol {
+        NetworkLightProtocol::PhilipsWiz => "wiz",
+        NetworkLightProtocol::Govee => "govee",
+        NetworkLightProtocol::Yeelight => "yeelight",
+        NetworkLightProtocol::Lifx => "lifx",
+        NetworkLightProtocol::Nanoleaf => "nanoleaf",
+        _ => "wled",
     };
+    NetworkLightTarget {
+        id: format!("{kind}-{}", host.replace('.', "-")),
+        name,
+        protocol,
+        host,
+        port: Some(port),
+        led_count,
+        universe: 1,
+        token: None,
+        enabled: true,
+    }
+}
 
-    // 1. Philips Wiz UDP 38899 broadcast
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        let _ = sock.set_broadcast(true);
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(220)));
-        let _ = sock.send_to(
-            br#"{"method":"getSystemConfig","params":{}}"#,
-            "255.255.255.255:38899",
-        );
-        let mut buf = [0u8; 1024];
-        while let Ok((n, src)) = sock.recv_from(&mut buf) {
-            if serde_json::from_slice::<serde_json::Value>(&buf[..n]).is_ok() {
-                let ip = src.ip().to_string();
-                push(NetworkLightTarget {
-                    id: format!("wiz-{}", ip.replace('.', "-")),
-                    name: format!("Philips Wiz ({ip})"),
-                    protocol: NetworkLightProtocol::PhilipsWiz,
-                    host: ip,
-                    port: Some(38899),
-                    led_count: 1,
-                    universe: 1,
-                    token: None,
-                    enabled: true,
-                });
-            }
+fn header_value(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim()
+            .eq_ignore_ascii_case(key)
+            .then(|| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+}
+
+fn yeelight_from_reply(text: &str, src: IpAddr) -> Option<NetworkLightTarget> {
+    let lower = text.to_ascii_lowercase();
+    if !lower.contains("yeelight") && !lower.contains("wifi_bulb") {
+        return None;
+    }
+    let (host, port) = lower
+        .split("yeelight://")
+        .nth(1)
+        .and_then(|rest| {
+            let hostport = rest.split(|c: char| c.is_whitespace() || c == '/').next()?;
+            let (host, port) = hostport.rsplit_once(':')?;
+            Some((host.to_string(), port.parse().ok()?))
+        })
+        .unwrap_or_else(|| (src.to_string(), 55443));
+    let name = header_value(text, "name")
+        .or_else(|| header_value(text, "model").map(|model| format!("Yeelight {model}")))
+        .unwrap_or_else(|| format!("Yeelight ({host})"));
+    Some(light(NetworkLightProtocol::Yeelight, host, port, name, 1))
+}
+
+fn ssdp_from_reply(text: &str, src: IpAddr) -> Option<NetworkLightTarget> {
+    let lower = text.to_ascii_lowercase();
+    let ip = src.to_string();
+    if lower.contains("wled") {
+        Some(light(
+            NetworkLightProtocol::WledDrgb,
+            ip.clone(),
+            21324,
+            format!("WLED ({ip})"),
+            60,
+        ))
+    } else if lower.contains("nanoleaf") {
+        Some(light(
+            NetworkLightProtocol::Nanoleaf,
+            ip.clone(),
+            16021,
+            format!("Nanoleaf ({ip})"),
+            12,
+        ))
+    } else {
+        None
+    }
+}
+
+fn govee_from_reply(bytes: &[u8], src: IpAddr) -> Option<NetworkLightTarget> {
+    let text = String::from_utf8_lossy(bytes);
+    if !text.contains("devStatus") && !text.contains("scan") {
+        return None;
+    }
+    let parsed = serde_json::from_slice::<serde_json::Value>(bytes).ok();
+    let ip = parsed
+        .as_ref()
+        .and_then(|v| v["msg"]["data"]["ip"].as_str().map(str::to_string))
+        .unwrap_or_else(|| src.to_string());
+    let sku = parsed
+        .as_ref()
+        .and_then(|v| v["msg"]["data"]["sku"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "Govee LAN".into());
+    Some(light(
+        NetworkLightProtocol::Govee,
+        ip.clone(),
+        4003,
+        format!("{sku} ({ip})"),
+        1,
+    ))
+}
+
+fn lifx_packet() -> [u8; 36] {
+    let mut pkt = [0u8; 36];
+    pkt[0..2].copy_from_slice(&36u16.to_le_bytes());
+    pkt[2..4].copy_from_slice(&0x3400u16.to_le_bytes());
+    pkt[22] = 0x01;
+    pkt[32..34].copy_from_slice(&2u16.to_le_bytes());
+    pkt
+}
+
+fn prefix_hosts(ip: Ipv4Addr, prefix: u8) -> (Option<Ipv4Addr>, Vec<Ipv4Addr>) {
+    if !(24..=30).contains(&prefix) {
+        return (None, Vec::new());
+    }
+    let host_bits = 32 - prefix;
+    let mask = u32::MAX << host_bits;
+    let network = u32::from(ip) & mask;
+    let broadcast = Ipv4Addr::from(network | !mask);
+    let mut hosts = Vec::new();
+    for host in (network + 1)..u32::from(broadcast) {
+        let addr = Ipv4Addr::from(host);
+        if addr != ip {
+            hosts.push(addr);
         }
     }
+    (Some(broadcast), hosts)
+}
 
-    // 2. Govee LAN multicast 239.255.255.250:4001 -> responses arrive on UDP 4002
-    if let Ok(recv) = UdpSocket::bind("0.0.0.0:4002") {
-        let _ = recv.set_read_timeout(Some(Duration::from_millis(250)));
-        if let Ok(send) = UdpSocket::bind("0.0.0.0:0") {
-            let _ = send.set_broadcast(true);
-            let _ = send.send_to(
-                br#"{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}"#,
-                "239.255.255.250:4001",
-            );
-            let mut buf = [0u8; 1024];
-            while let Ok((n, src)) = recv.recv_from(&mut buf) {
-                let text = String::from_utf8_lossy(&buf[..n]);
-                if text.contains("devStatus") || text.contains("scan") {
-                    let ip = serde_json::from_slice::<serde_json::Value>(&buf[..n])
-                        .ok()
-                        .and_then(|v| v["msg"]["data"]["ip"].as_str().map(str::to_string))
-                        .unwrap_or_else(|| src.ip().to_string());
-                    let sku = serde_json::from_slice::<serde_json::Value>(&buf[..n])
-                        .ok()
-                        .and_then(|v| v["msg"]["data"]["sku"].as_str().map(str::to_string))
-                        .unwrap_or_else(|| "Govee LAN".into());
-                    push(NetworkLightTarget {
-                        id: format!("govee-{}", ip.replace('.', "-")),
-                        name: format!("{sku} ({ip})"),
-                        protocol: NetworkLightProtocol::Govee,
-                        host: ip,
-                        port: Some(4003),
-                        led_count: 1,
-                        universe: 1,
-                        token: None,
-                        enabled: true,
-                    });
+#[cfg(windows)]
+fn lan_interfaces() -> Vec<LanIf> {
+    use windows_sys::Win32::Foundation::ERROR_BUFFER_OVERFLOW;
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
+        GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_MULTICAST;
+    let mut size = 16 * 1024u32;
+    let mut buf = vec![0u8; size as usize];
+    let mut status = unsafe {
+        GetAdaptersAddresses(
+            AF_INET as u32,
+            flags,
+            std::ptr::null(),
+            buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>(),
+            &mut size,
+        )
+    };
+    if status == ERROR_BUFFER_OVERFLOW {
+        buf.resize(size as usize, 0);
+        status = unsafe {
+            GetAdaptersAddresses(
+                AF_INET as u32,
+                flags,
+                std::ptr::null(),
+                buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>(),
+                &mut size,
+            )
+        };
+    }
+    if status != 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut adapter = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    while !adapter.is_null() {
+        let current = unsafe { &*adapter };
+        if current.OperStatus == IfOperStatusUp {
+            let mut unicast = current.FirstUnicastAddress;
+            while !unicast.is_null() {
+                let entry = unsafe { &*unicast };
+                let sockaddr = entry.Address.lpSockaddr;
+                if !sockaddr.is_null() && unsafe { (*sockaddr).sa_family } == AF_INET {
+                    let sin = unsafe { &*sockaddr.cast::<SOCKADDR_IN>() };
+                    let octets = unsafe { sin.sin_addr.S_un.S_un_b };
+                    let ip = Ipv4Addr::new(octets.s_b1, octets.s_b2, octets.s_b3, octets.s_b4);
+                    if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() {
+                        let (broadcast, hosts) = prefix_hosts(ip, entry.OnLinkPrefixLength);
+                        if broadcast.is_some() {
+                            out.push(LanIf {
+                                bind: ip,
+                                broadcast,
+                                hosts,
+                            });
+                        }
+                    }
+                }
+                unicast = entry.Next;
+            }
+        }
+        adapter = current.Next;
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn lan_interfaces() -> Vec<LanIf> {
+    Vec::new()
+}
+
+fn bind_scan_socket(bind: Ipv4Addr) -> Option<UdpSocket> {
+    let sock = UdpSocket::bind((bind, 0)).ok()?;
+    let _ = sock.set_broadcast(true);
+    let _ = sock.set_nonblocking(true);
+    Some(sock)
+}
+
+fn send_probes(sock: &UdpSocket, iface: &LanIf, lifx: &[u8]) {
+    let multicast = SocketAddr::from((Ipv4Addr::new(239, 255, 255, 250), 1982));
+    let _ = sock.send_to(YEELIGHT_SEARCH, multicast);
+    let _ = sock.send_to(
+        SSDP_SEARCH,
+        SocketAddr::from((Ipv4Addr::new(239, 255, 255, 250), 1900)),
+    );
+    let _ = sock.send_to(WIZ_SEARCH, SocketAddr::from((Ipv4Addr::BROADCAST, 38899)));
+    let _ = sock.send_to(lifx, SocketAddr::from((Ipv4Addr::BROADCAST, 56700)));
+    let _ = sock.send_to(
+        GOVEE_SEARCH,
+        SocketAddr::from((Ipv4Addr::new(239, 255, 255, 250), 4001)),
+    );
+    if let Some(broadcast) = iface.broadcast {
+        let _ = sock.send_to(YEELIGHT_SEARCH, SocketAddr::from((broadcast, 1982)));
+        let _ = sock.send_to(WIZ_SEARCH, SocketAddr::from((broadcast, 38899)));
+        let _ = sock.send_to(lifx, SocketAddr::from((broadcast, 56700)));
+    }
+    for host in &iface.hosts {
+        let _ = sock.send_to(YEELIGHT_SEARCH, SocketAddr::from((*host, 1982)));
+    }
+}
+
+fn take_reply(
+    found: &mut Vec<NetworkLightTarget>,
+    seen: &mut std::collections::HashSet<(String, String)>,
+    target: NetworkLightTarget,
+) {
+    if seen.insert((target.host.clone(), format!("{:?}", target.protocol))) {
+        found.push(target);
+    }
+}
+
+fn drain_socket(
+    sock: &UdpSocket,
+    found: &mut Vec<NetworkLightTarget>,
+    seen: &mut std::collections::HashSet<(String, String)>,
+) {
+    let mut buf = [0u8; 1536];
+    loop {
+        match sock.recv_from(&mut buf) {
+            Ok((n, src)) => {
+                let bytes = &buf[..n];
+                let text = String::from_utf8_lossy(bytes);
+                if let Some(target) = yeelight_from_reply(&text, src.ip()) {
+                    take_reply(found, seen, target);
+                } else if let Some(target) = ssdp_from_reply(&text, src.ip()) {
+                    take_reply(found, seen, target);
+                } else if let Some(target) = govee_from_reply(bytes, src.ip()) {
+                    take_reply(found, seen, target);
+                } else if serde_json::from_slice::<serde_json::Value>(bytes).is_ok()
+                    && src.port() == 38899
+                {
+                    let ip = src.ip().to_string();
+                    take_reply(
+                        found,
+                        seen,
+                        light(
+                            NetworkLightProtocol::PhilipsWiz,
+                            ip.clone(),
+                            38899,
+                            format!("Philips Wiz ({ip})"),
+                            1,
+                        ),
+                    );
+                } else if n >= 36 && src.port() == 56700 {
+                    let ip = src.ip().to_string();
+                    take_reply(
+                        found,
+                        seen,
+                        light(
+                            NetworkLightProtocol::Lifx,
+                            ip.clone(),
+                            56700,
+                            format!("LIFX ({ip})"),
+                            1,
+                        ),
+                    );
                 }
             }
+            Err(err) if err.kind() == ErrorKind::WouldBlock => break,
+            Err(_) => break,
         }
     }
+}
 
-    // 3. Yeelight SSDP multicast 239.255.255.250:1982
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        let _ = sock.set_broadcast(true);
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(220)));
-        let _ = sock.send_to(
-            b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1982\r\nMAN: \"ssdp:discover\"\r\nST: wifi_bulb\r\n",
-            "239.255.255.250:1982",
-        );
-        let mut buf = [0u8; 1536];
-        while let Ok((n, src)) = sock.recv_from(&mut buf) {
-            let text = String::from_utf8_lossy(&buf[..n]);
-            if text.contains("yeelight://") || text.contains("wifi_bulb") {
-                let ip = src.ip().to_string();
-                push(NetworkLightTarget {
-                    id: format!("yeelight-{}", ip.replace('.', "-")),
-                    name: format!("Yeelight ({ip})"),
-                    protocol: NetworkLightProtocol::Yeelight,
-                    host: ip,
-                    port: Some(55443),
-                    led_count: 1,
-                    universe: 1,
-                    token: None,
-                    enabled: true,
-                });
+/// Active LAN discovery on each home-LAN interface. Yeelight is searched by
+/// multicast, subnet broadcast, and a unicast probe of the local /24, because
+/// a multicast search from the default adapter often misses the bulb.
+pub fn discover_lan_targets() -> Vec<NetworkLightTarget> {
+    let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut interfaces = lan_interfaces();
+    if interfaces.is_empty() {
+        interfaces.push(LanIf {
+            bind: Ipv4Addr::UNSPECIFIED,
+            broadcast: Some(Ipv4Addr::BROADCAST),
+            hosts: Vec::new(),
+        });
+    }
+    let lifx = lifx_packet();
+    let mut sockets = Vec::new();
+    for iface in &interfaces {
+        if let Some(sock) = bind_scan_socket(iface.bind) {
+            sockets.push((sock, iface));
+        }
+    }
+    let govee = UdpSocket::bind("0.0.0.0:4002").ok().and_then(|sock| {
+        sock.set_nonblocking(true).ok()?;
+        Some(sock)
+    });
+    let deadline = Instant::now() + Duration::from_millis(1800);
+    let mut next_probe = Instant::now();
+    while Instant::now() < deadline {
+        if Instant::now() >= next_probe {
+            for (sock, iface) in &sockets {
+                send_probes(sock, iface, &lifx);
             }
+            next_probe = Instant::now() + Duration::from_millis(500);
         }
-    }
-
-    // 4. LIFX UDP 56700 broadcast GetService
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        let _ = sock.set_broadcast(true);
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(200)));
-        let mut pkt = [0u8; 36];
-        pkt[0..2].copy_from_slice(&36u16.to_le_bytes());
-        pkt[2..4].copy_from_slice(&0x3400u16.to_le_bytes());
-        pkt[22] = 0x01; // res_required
-        pkt[32..34].copy_from_slice(&2u16.to_le_bytes()); // GetService
-        let _ = sock.send_to(&pkt, "255.255.255.255:56700");
-        let mut buf = [0u8; 256];
-        while let Ok((n, src)) = sock.recv_from(&mut buf) {
-            if n >= 36 {
-                let ip = src.ip().to_string();
-                push(NetworkLightTarget {
-                    id: format!("lifx-{}", ip.replace('.', "-")),
-                    name: format!("LIFX ({ip})"),
-                    protocol: NetworkLightProtocol::Lifx,
-                    host: ip,
-                    port: Some(56700),
-                    led_count: 1,
-                    universe: 1,
-                    token: None,
-                    enabled: true,
-                });
-            }
+        for (sock, _) in &sockets {
+            drain_socket(sock, &mut found, &mut seen);
         }
-    }
-
-    // 5. WLED / Nanoleaf SSDP probe (239.255.255.250:1900)
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        let _ = sock.set_broadcast(true);
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(250)));
-        let _ = sock.send_to(
-            b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n",
-            "239.255.255.250:1900",
-        );
-        let mut buf = [0u8; 1536];
-        while let Ok((n, src)) = sock.recv_from(&mut buf) {
-            let text = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
-            let ip = src.ip().to_string();
-            if text.contains("wled") {
-                push(NetworkLightTarget {
-                    id: format!("wled-{}", ip.replace('.', "-")),
-                    name: format!("WLED ({ip})"),
-                    protocol: NetworkLightProtocol::WledDrgb,
-                    host: ip,
-                    port: Some(21324),
-                    led_count: 60,
-                    universe: 1,
-                    token: None,
-                    enabled: true,
-                });
-            } else if text.contains("nanoleaf") {
-                push(NetworkLightTarget {
-                    id: format!("nanoleaf-{}", ip.replace('.', "-")),
-                    name: format!("Nanoleaf ({ip})"),
-                    protocol: NetworkLightProtocol::Nanoleaf,
-                    host: ip,
-                    port: Some(16021),
-                    led_count: 12,
-                    universe: 1,
-                    token: None,
-                    enabled: true,
-                });
-            }
+        if let Some(sock) = &govee {
+            drain_socket(sock, &mut found, &mut seen);
         }
+        thread::sleep(Duration::from_millis(30));
     }
-
     found
 }
 
@@ -681,5 +868,26 @@ mod tests {
         assert!(kasa.len() > 8);
         let payload_len = u32::from_be_bytes([kasa[0], kasa[1], kasa[2], kasa[3]]) as usize;
         assert_eq!(kasa.len(), 4 + payload_len);
+    }
+
+    #[test]
+    fn yeelight_search_ends_with_a_blank_line_and_reads_the_location() {
+        assert!(YEELIGHT_SEARCH.ends_with(b"\r\n\r\n"));
+        let reply = "HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nLocation: yeelight://192.168.0.58:55443\r\nname: Desk bulb\r\nST: wifi_bulb\r\n\r\n";
+        let found = yeelight_from_reply(reply, "192.168.0.9".parse().unwrap()).unwrap();
+        assert_eq!(found.host, "192.168.0.58");
+        assert_eq!(found.port, Some(55443));
+        assert_eq!(found.name, "Desk bulb");
+        assert_eq!(found.protocol, NetworkLightProtocol::Yeelight);
+    }
+
+    #[test]
+    fn a_slash_24_lists_the_other_hosts_and_the_broadcast() {
+        let (broadcast, hosts) = prefix_hosts(Ipv4Addr::new(192, 168, 0, 47), 24);
+        assert_eq!(broadcast, Some(Ipv4Addr::new(192, 168, 0, 255)));
+        assert_eq!(hosts.len(), 253);
+        assert!(hosts.contains(&Ipv4Addr::new(192, 168, 0, 58)));
+        assert!(!hosts.contains(&Ipv4Addr::new(192, 168, 0, 47)));
+        assert!(prefix_hosts(Ipv4Addr::new(172, 20, 48, 1), 20).1.is_empty());
     }
 }

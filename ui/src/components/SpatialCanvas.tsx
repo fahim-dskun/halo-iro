@@ -570,10 +570,10 @@ export function SpatialCanvas(p:Props){
   const named=draft??tabPanel.devices.find(d=>keyOf(d)===hover)??selected;
   const x=named?.position.x??0,y=named?.position.y??0;
   const screenX=.5+(x-focus.x)*zoom,screenY=.5+(y-focus.y)*zoom;
-  const extent=named?({keyboard:.28/2.48,ram:.037/.245,fan:.14,gpu:.22/3.7,strip:.22/7}[shape(named)]):0;
+  const extent=named?({keyboard:.28/2.48,ram:.037/.245,fan:.14,gpu:.22/3.7,strip:.22/7,bulb:.14,panel:.16,bar:.18/2.6}[shape(named)]):0;
   const cos=Math.abs(Math.cos((named?.rotation_deg??0)*Math.PI/180));
   const sin=Math.abs(Math.sin((named?.rotation_deg??0)*Math.PI/180));
-  const width=named?({keyboard:.28,ram:.037,fan:.14,gpu:.22,strip:.22}[shape(named)]):0;
+  const width=named?({keyboard:.28,ram:.037,fan:.14,gpu:.22,strip:.22,bulb:.14,panel:.16,bar:.18}[shape(named)]):0;
   const shift=(cos*extent+sin*width)*(named?.scale??1)*zoom*50;
   const above=screenY>.68;
   return <section className="spatial frosted-panel">

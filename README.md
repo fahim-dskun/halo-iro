@@ -70,7 +70,7 @@ At startup, **Smart Conflict Guard** checks for other RGB apps and Windows Dynam
 | Motherboards, ARGB headers, fans, coolers and strips | The controller determines which zones you can address. Passive splitters mirror the signal. |
 | Graphics cards | Drivers cover selected NVIDIA and AMD boards, including partner designs from MSI, ASUS, Gigabyte, EVGA, Zotac, Palit and PNY. Support depends on the lighting controller and board revision. |
 | DDR4 and DDR5 memory | Supported modules use [PawnIO](https://github.com/namazso/PawnIO). RAM access is optional and requires administrator rights. You can enable it later in Settings. |
-| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, and the experimental MCHOSE Ace 68 Turbo 16K and Mix 87-III. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
+| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, the MCHOSE Mix 87-III, and the experimental MCHOSE Ace 68 Turbo 16K. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
 
 The [device gap list](docs/device-gaps.md) shows the USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 
