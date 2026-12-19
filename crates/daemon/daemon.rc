@@ -1,8 +1,8 @@
 1 24 "daemon.manifest"
 
 1 VERSIONINFO
-FILEVERSION     1,1,5,0
-PRODUCTVERSION  1,1,5,0
+FILEVERSION     1,1,6,0
+PRODUCTVERSION  1,1,6,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -15,12 +15,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName",      "dskun\0"
       VALUE "FileDescription",  "halo-iro Background Lighting Daemon\0"
-      VALUE "FileVersion",      "1.1.5\0"
+      VALUE "FileVersion",      "1.1.6\0"
       VALUE "InternalName",     "halo-iro-daemon\0"
       VALUE "LegalCopyright",   "Copyright (C) 2026 dskun (GPL-3.0-or-later)\0"
       VALUE "OriginalFilename", "halo-iro-daemon.exe\0"
       VALUE "ProductName",      "halo-iro\0"
-      VALUE "ProductVersion",   "1.1.5\0"
+      VALUE "ProductVersion",   "1.1.6\0"
     END
   END
   BLOCK "VarFileInfo"

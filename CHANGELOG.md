@@ -4,6 +4,8 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.6 (beta)
+
 ### Added
 
 - Corsair Void Pro Wireless and Void Pro USB. Left and right earcup colors. Host control is requested again every second while colors are sent, and closing the device returns lighting to the headset firmware.

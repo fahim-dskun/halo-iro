@@ -3,12 +3,12 @@
 </p>
 <p align="center">
   <a href="https://github.com/fahim-dskun/halo-iro/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows_x64-346358?style=flat-square" /></a>
-  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.5"><img alt="Release v1.1.5" src="https://img.shields.io/badge/Release-v1.1.5-795D81?style=flat-square" /></a>
+  <a href="https://github.com/fahim-dskun/halo-iro/releases/tag/v1.1.6"><img alt="Release v1.1.6" src="https://img.shields.io/badge/Release-v1.1.6-795D81?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License GPLv3" src="https://img.shields.io/badge/License-GPLv3-945B44?style=flat-square" /></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/Platform-Windows-38567D?style=flat-square" />
 </p>
 
-# halo-iro v1.1.5 (beta)
+# halo-iro v1.1.6 (beta)
 
 To try this build, turn on **Opt-in for beta updates** under **Settings > Updates**. Stable users stay on the regular release channel.
 
