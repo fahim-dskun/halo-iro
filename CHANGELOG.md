@@ -4,6 +4,10 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.5 (beta)
+
+- Fixed detection of MSI boards that use the common `0DB0:0076` controller and a 185-byte Mystic Light report, including X670E GAMING PLUS WIFI. JRGB and the ARGB headers are read again instead of being probed as 800-series headers.
+
 ## 1.1.4 (beta)
 
 - Added an optional local engine for devices the built-in drivers miss.

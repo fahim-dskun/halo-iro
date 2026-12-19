@@ -212,6 +212,14 @@ fn aura_packet(channel: usize, offset: usize, colors: &[Color], last: bool) -> [
     p
 }
 
+/// Common PID `0x0076` covers both 185-byte boards and 800-series headers.
+/// A successful 185/162/112-byte `0x52` report stays on the legacy controller.
+fn msi_modern_headers(vid: u16, pid: u16, report: Option<(usize, u8)>) -> bool {
+    vid == MSI_COMMON_VID
+        && pid == 0x0076
+        && report.is_none_or(|(n, id)| msi_layout(n, &[id]).is_none())
+}
+
 fn msi_layout(report_len: usize, buf: &[u8]) -> Option<(usize, Vec<(&'static str, usize)>)> {
     if buf.first().copied() != Some(0x52) {
         return None;
@@ -375,10 +383,7 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
         return Err(io("USB identity changed"));
     }
     let pid = d.product_id();
-    let mode = match family {
-        BoardFamily::MsiMysticLight if pid == 0x0076 && d.vendor_id() == MSI_COMMON_VID => {
-            DeviceSyncMode::FullDynamic
-        }
+    let mut mode = match family {
         BoardFamily::MsiMysticLight | BoardFamily::AsrockPolychrome => DeviceSyncMode::StaticOnly,
         BoardFamily::GigabyteLegacy | BoardFamily::AsusAura => DeviceSyncMode::FullDynamic,
     };
@@ -476,13 +481,16 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
         BoardFamily::MsiMysticLight => {
             let mut buf = [0u8; 186];
             buf[0] = 0x52;
-            let modern = pid == 0x0076 && d.vendor_id() == MSI_COMMON_VID;
-            match if modern {
-                Ok(0)
-            } else {
-                h.get_feature_report(&mut buf)
-            } {
-                Ok(n) if msi_layout(n, &buf[..n]).is_some() => {
+            // PID 0x0076 is shared by 185-byte boards and newer 800-series boards.
+            // OpenRGB chooses the controller from the 0x52 report length.
+            let legacy = h.get_feature_report(&mut buf);
+            let modern = msi_modern_headers(
+                d.vendor_id(),
+                pid,
+                legacy.as_ref().ok().map(|n| (*n, buf[0])),
+            );
+            match legacy {
+                Ok(n) if msi_layout(n, &buf[..n.min(buf.len())]).is_some() => {
                     let (report_len, zones) = msi_layout(n, &buf[..n])
                         .ok_or_else(|| io("Unsupported MSI Mystic Light report layout"))?;
                     let mut zone_offsets = Vec::with_capacity(zones.len());
@@ -517,6 +525,9 @@ fn probe(api: &HidApi, d: &DeviceInfo, family: BoardFamily) -> Result<Board, Dev
                     let n = h.get_feature_report(&mut setup[..size]).map_err(io)?;
                     if (modern && (n < 1 || setup[0] != 0x51)) || (!modern && n < 761) {
                         return Err(io("Unsupported MSI Mystic Light report layout"));
+                    }
+                    if modern {
+                        mode = DeviceSyncMode::FullDynamic;
                     }
                     let zone_defs: [(&str, u8, u8, usize); 6] = [
                         ("JARGB 1", 0x04, 0, 12),
@@ -1030,6 +1041,15 @@ fn msi_frame(group: u8, index: u8, colors: &[Color]) -> [u8; 761] {
     }
     data
 }
+#[test]
+fn common_pid_185_byte_board_is_not_treated_as_800_series() {
+    assert!(!msi_modern_headers(0x0db0, 0x0076, Some((185, 0x52))));
+    assert!(!msi_modern_headers(0x0db0, 0x0076, Some((186, 0x52))));
+    assert!(msi_modern_headers(0x0db0, 0x0076, None));
+    assert!(msi_modern_headers(0x0db0, 0x0076, Some((761, 0x52))));
+    assert!(!msi_modern_headers(0x1462, 0x7e16, Some((185, 0x52))));
+}
+
 #[test]
 fn msi_0076_volatile_frames() {
     let setup = msi_setup([12, 34, 56, 12, 8, 1]);
