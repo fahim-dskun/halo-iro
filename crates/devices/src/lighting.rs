@@ -593,7 +593,7 @@ impl Lighting {
             }
         }
         // Opening switches the active profile to its Custom effect (restored on drop).
-        // Mix 87-III is confirmed. Ace 68 Turbo stays behind experimental devices.
+        // Ace 68 Turbo and Mix 87-III are confirmed.
         for model in crate::mchose::MODELS {
             if (!model.fully_supported && !config.experimental_devices)
                 || yielded(0x3837, model.pid)

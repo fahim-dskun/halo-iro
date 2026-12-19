@@ -229,7 +229,7 @@ const ACE68: Model = Model {
     id: "mchose-ace68-turbo",
     name: "Ace 68 Turbo 16K",
     keys: &KEYS,
-    fully_supported: false,
+    fully_supported: true,
 };
 
 const MIX87: Model = Model {
