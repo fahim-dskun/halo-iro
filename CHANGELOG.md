@@ -4,6 +4,8 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+## 1.1.7 (beta)
+
 ### Changed
 
 - MCHOSE Mix 87-III is no longer experimental. It is discovered even when experimental devices are off. The Ace 68 Turbo 16K stays experimental.
