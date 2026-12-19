@@ -30,9 +30,9 @@ const LONG_LEN: usize = 20;
 const SHORT_LEN: usize = 7;
 const READ_LEN: usize = 64;
 const TIMEOUT_MS: i32 = 300;
-const ATTEMPTS: u8 = 10;
+pub(crate) const ATTEMPTS: u8 = 10;
 const PAGE_NAME: u16 = 0x0005;
-const PAGE_8070: u16 = 0x8070;
+pub(crate) const PAGE_8070: u16 = 0x8070;
 const PAGE_8071: u16 = 0x8071;
 const GET_REGISTER: u8 = 0x81;
 const CONNECTION_REGISTER: u8 = 0x02;
@@ -108,22 +108,25 @@ const MODELS: &[Model] = &[
     },
 ];
 
-struct Zone {
-    wire: u8,
-    location: u16,
+pub(crate) struct Zone {
+    pub(crate) wire: u8,
+    pub(crate) location: u16,
 }
 
-struct Probe {
-    feature: u8,
-    page: u16,
-    on_effect: u8,
-    zones: Vec<Zone>,
+pub(crate) struct Probe {
+    pub(crate) feature: u8,
+    pub(crate) page: u16,
+    pub(crate) on_effect: u8,
+    pub(crate) zones: Vec<Zone>,
+    pub(crate) name: String,
+    pub(crate) kind: u8,
 }
 
 pub struct LogitechLightspeed {
     descriptor: DeviceDescriptor,
     category: DeviceCategory,
     dev: Mutex<HidDevice>,
+    device_index: u8,
     feature: u8,
     page_8070: bool,
     on_effect: u8,
@@ -139,10 +142,10 @@ fn model(pid: u16) -> Option<&'static Model> {
     MODELS.iter().find(|m| m.pid == pid)
 }
 
-pub(crate) fn long_report(feature: u8, command: u8, data: &[u8]) -> [u8; LONG_LEN] {
+pub(crate) fn long_report_at(index: u8, feature: u8, command: u8, data: &[u8]) -> [u8; LONG_LEN] {
     let mut report = [0u8; LONG_LEN];
     report[0] = LONG_ID;
-    report[1] = DEVICE_INDEX;
+    report[1] = index;
     report[2] = feature;
     report[3] = command;
     let n = data.len().min(LONG_LEN - 4);
@@ -150,28 +153,21 @@ pub(crate) fn long_report(feature: u8, command: u8, data: &[u8]) -> [u8; LONG_LE
     report
 }
 
-pub(crate) fn connection_report() -> [u8; SHORT_LEN] {
-    [
-        SHORT_ID,
-        DEVICE_INDEX,
-        GET_REGISTER,
-        CONNECTION_REGISTER,
-        0,
-        0,
-        0,
-    ]
+pub(crate) fn connection_report_at(index: u8) -> [u8; SHORT_LEN] {
+    [SHORT_ID, index, GET_REGISTER, CONNECTION_REGISTER, 0, 0, 0]
 }
 
-pub(crate) fn direct_report(feature: u8, on: bool) -> [u8; LONG_LEN] {
+pub(crate) fn direct_report_at(index: u8, feature: u8, on: bool) -> [u8; LONG_LEN] {
     let bit = u8::from(on);
-    long_report(feature, CMD_SW_CONTROL, &[bit, bit])
+    long_report_at(index, feature, CMD_SW_CONTROL, &[bit, bit])
 }
 
-pub(crate) fn control_8071_report(feature: u8) -> [u8; LONG_LEN] {
-    long_report(feature, CMD_8071_CONTROL, &[1, 3, 5])
+pub(crate) fn control_8071_report_at(index: u8, feature: u8) -> [u8; LONG_LEN] {
+    long_report_at(index, feature, CMD_8071_CONTROL, &[1, 3, 5])
 }
 
-pub(crate) fn color_report(
+pub(crate) fn color_report_at(
+    index: u8,
     feature: u8,
     page_8070: bool,
     zone: u8,
@@ -192,7 +188,7 @@ pub(crate) fn color_report(
     } else {
         CMD_SET_8071
     };
-    long_report(feature, command, &data)
+    long_report_at(index, feature, command, &data)
 }
 
 /// OpenRGB assigns the 16-bit 0x8071 count to a `uint8_t`, so only the low byte is kept.
@@ -270,31 +266,31 @@ fn payload(buf: &[u8]) -> &[u8] {
     buf.get(4..).unwrap_or(&[])
 }
 
-fn connected(dev: &HidDevice) -> bool {
-    if dev.write(&connection_report()).is_err() {
+pub(crate) fn connected_at(dev: &HidDevice, index: u8) -> bool {
+    if dev.write(&connection_report_at(index)).is_err() {
         return false;
     }
     let (buf, _) = read_report(dev).unwrap_or(([0u8; READ_LEN], 0));
     payload(&buf).get(1).copied().unwrap_or(0) != NOT_CONNECTED
 }
 
-fn flush(dev: &HidDevice) {
+pub(crate) fn flush(dev: &HidDevice) {
     let mut buf = [0u8; READ_LEN];
     while dev.read_timeout(&mut buf, TIMEOUT_MS).ok().unwrap_or(0) > 0 {}
 }
 
-fn feature_index(dev: &HidDevice, page: u16) -> Result<u8, DeviceError> {
+fn feature_index_at(dev: &HidDevice, device: u8, page: u16) -> Result<u8, DeviceError> {
     let [hi, lo] = page.to_be_bytes();
-    let (buf, _) = transact(dev, &long_report(0, CMD_GET_FEATURE, &[hi, lo]))?;
+    let (buf, _) = transact(dev, &long_report_at(device, 0, CMD_GET_FEATURE, &[hi, lo]))?;
     Ok(payload(&buf).first().copied().unwrap_or(0))
 }
 
-fn read_identity(dev: &HidDevice) -> Result<(String, u8), DeviceError> {
-    let feature = feature_index(dev, PAGE_NAME)?;
+fn read_identity_at(dev: &HidDevice, device: u8) -> Result<(String, u8), DeviceError> {
+    let feature = feature_index_at(dev, device, PAGE_NAME)?;
     if feature == 0 {
         return Ok((String::new(), 0));
     }
-    let (length_buf, _) = transact(dev, &long_report(feature, CMD_NAME_LENGTH, &[]))?;
+    let (length_buf, _) = transact(dev, &long_report_at(device, feature, CMD_NAME_LENGTH, &[]))?;
     let name_length = usize::from(payload(&length_buf).first().copied().unwrap_or(0));
     let mut name = String::new();
     let mut chunks = 0;
@@ -302,7 +298,8 @@ fn read_identity(dev: &HidDevice) -> Result<(String, u8), DeviceError> {
         let before = name.len();
         let (buf, _) = transact(
             dev,
-            &long_report(
+            &long_report_at(
+                device,
                 feature,
                 CMD_NAME,
                 &[u8::try_from(before).unwrap_or(u8::MAX)],
@@ -314,19 +311,21 @@ fn read_identity(dev: &HidDevice) -> Result<(String, u8), DeviceError> {
         }
         chunks += 1;
     }
-    let (type_buf, _) = transact(dev, &long_report(feature, CMD_TYPE, &[]))?;
+    let (type_buf, _) = transact(dev, &long_report_at(device, feature, CMD_TYPE, &[]))?;
     let kind = payload(&type_buf).first().copied().unwrap_or(0);
     Ok((name, kind))
 }
 
-fn read_zones(
+fn read_zones_at(
     dev: &HidDevice,
+    device: u8,
     feature: u8,
     page: u16,
 ) -> Result<Vec<(Zone, Vec<u16>)>, DeviceError> {
     let mut zones = Vec::new();
     if page == PAGE_8070 {
-        let (mut count_buf, mut n) = transact(dev, &long_report(feature, CMD_COUNT, &[]))?;
+        let (mut count_buf, mut n) =
+            transact(dev, &long_report_at(device, feature, CMD_COUNT, &[]))?;
         let mut reads = 0;
         while n == 20
             && count_buf.get(2) != Some(&feature)
@@ -338,7 +337,7 @@ fn read_zones(
         }
         let count = payload(&count_buf).first().copied().unwrap_or(0);
         for index in 0..count {
-            let (buf, n) = transact(dev, &long_report(feature, CMD_ZONE, &[index]))?;
+            let (buf, n) = transact(dev, &long_report_at(device, feature, CMD_ZONE, &[index]))?;
             let header_ok =
                 n == 20 && buf.get(2) == Some(&feature) && buf.get(3) == Some(&CMD_ZONE);
             let Some((wire, location, fx_count)) = zone_8070(payload(&buf)).filter(|_| header_ok)
@@ -347,16 +346,25 @@ fn read_zones(
             };
             let mut modes = Vec::new();
             for effect in 0..fx_count {
-                let (fx, _) = transact(dev, &long_report(feature, CMD_EFFECT, &[wire, effect]))?;
+                let (fx, _) = transact(
+                    dev,
+                    &long_report_at(device, feature, CMD_EFFECT, &[wire, effect]),
+                )?;
                 modes.push(effect_mode(payload(&fx)));
             }
             zones.push((Zone { wire, location }, modes));
         }
     } else {
-        let (count_buf, _) = transact(dev, &long_report(feature, CMD_COUNT, &[0xFF, 0xFF]))?;
+        let (count_buf, _) = transact(
+            dev,
+            &long_report_at(device, feature, CMD_COUNT, &[0xFF, 0xFF]),
+        )?;
         let count = zone_count_8071(payload(&count_buf));
         for index in 0..count {
-            let (buf, _) = transact(dev, &long_report(feature, CMD_ZONE, &[index, 0xFF]))?;
+            let (buf, _) = transact(
+                dev,
+                &long_report_at(device, feature, CMD_ZONE, &[index, 0xFF]),
+            )?;
             let data = payload(&buf);
             let location = u16::from_be_bytes([
                 data.get(2).copied().unwrap_or(0),
@@ -365,7 +373,10 @@ fn read_zones(
             let fx_count = data.get(4).copied().unwrap_or(0);
             let mut modes = Vec::new();
             for effect in 0..fx_count {
-                let (fx, _) = transact(dev, &long_report(feature, CMD_COUNT, &[index, effect]))?;
+                let (fx, _) = transact(
+                    dev,
+                    &long_report_at(device, feature, CMD_COUNT, &[index, effect]),
+                )?;
                 modes.push(effect_mode(payload(&fx)));
             }
             zones.push((
@@ -376,41 +387,51 @@ fn read_zones(
                 modes,
             ));
         }
-        let _ = transact(dev, &control_8071_report(feature));
+        let _ = transact(dev, &control_8071_report_at(device, feature));
     }
     Ok(zones)
 }
 
 fn probe(dev: &HidDevice) -> Result<Probe, DeviceError> {
-    if !connected(dev) {
+    probe_at(dev, DEVICE_INDEX, true)
+}
+
+pub(crate) fn probe_at(
+    dev: &HidDevice,
+    device: u8,
+    check_connection: bool,
+) -> Result<Probe, DeviceError> {
+    if check_connection && !connected_at(dev, device) {
         return Err(io("not connected"));
     }
     flush(dev);
-    let (name, kind) = read_identity(dev)?;
+    let (name, kind) = read_identity_at(dev, device)?;
     if !name_ok(&name) || kind > 8 {
         return Err(io("device did not identify as a Lightspeed peripheral"));
     }
     let mut page = PAGE_8070;
-    let mut feature = feature_index(dev, PAGE_8070)?;
+    let mut feature = feature_index_at(dev, device, PAGE_8070)?;
     if feature == 0 {
         page = PAGE_8071;
-        feature = feature_index(dev, PAGE_8071)?;
+        feature = feature_index_at(dev, device, PAGE_8071)?;
     }
     if feature == 0 {
         return Err(io("no RGB feature page"));
     }
-    let found = read_zones(dev, feature, page)?;
+    let found = read_zones_at(dev, device, feature, page)?;
     let on_effect = found
         .iter()
         .find(|(zone, _)| zone.wire == 0)
         .and_then(|(_, modes)| on_effect(modes))
         .ok_or_else(|| io("no direct effect"))?;
-    let _ = transact(dev, &direct_report(feature, true));
+    let _ = transact(dev, &direct_report_at(device, feature, true));
     Ok(Probe {
         feature,
         page,
         on_effect,
         zones: found.into_iter().map(|(zone, _)| zone).collect(),
+        name,
+        kind,
     })
 }
 
@@ -467,12 +488,63 @@ impl LogitechLightspeed {
             },
             category: spec.category,
             dev: Mutex::new(dev),
+            device_index: DEVICE_INDEX,
             feature: ready.feature,
             page_8070: ready.page == PAGE_8070,
             on_effect: ready.on_effect,
             wires: ready.zones.iter().map(|zone| zone.wire).collect(),
             last: vec![None; ready.zones.len()],
         })
+    }
+
+    pub(crate) fn from_probe(
+        dev: HidDevice,
+        ready: Probe,
+        device_index: u8,
+        pid: u16,
+        model: String,
+        category: DeviceCategory,
+    ) -> Self {
+        let sync = if ready.page == PAGE_8070 {
+            DeviceSyncMode::FullDynamic
+        } else {
+            DeviceSyncMode::StaticOnly
+        };
+        let channels = ready
+            .zones
+            .iter()
+            .enumerate()
+            .map(|(index, zone)| ChannelInfo {
+                index,
+                default_sync_mode: sync,
+                hardware_label: location_label(zone.location, index),
+                default_led_count: 1,
+                max_led_count: 1,
+                resizable: false,
+                requires_user_mapping: false,
+            })
+            .collect();
+        Self {
+            descriptor: DeviceDescriptor {
+                is_webhid_peripheral: false,
+                default_sync_mode: sync,
+                id: format!("logitech-lightspeed-receiver-{pid:04x}-{device_index:02x}"),
+                vendor: "Logitech".into(),
+                model,
+                bus: DeviceBus::UsbHid,
+                requires_pawnio: false,
+                fully_supported: false,
+                channels,
+            },
+            category,
+            dev: Mutex::new(dev),
+            device_index,
+            feature: ready.feature,
+            page_8070: ready.page == PAGE_8070,
+            on_effect: ready.on_effect,
+            wires: ready.zones.iter().map(|zone| zone.wire).collect(),
+            last: vec![None; ready.zones.len()],
+        }
     }
 }
 
@@ -499,7 +571,8 @@ impl RgbDevice for LogitechLightspeed {
         if !self.page_8070 && self.last[channel_index] == Some(color) {
             return Ok(());
         }
-        let report = color_report(
+        let report = color_report_at(
+            self.device_index,
             self.feature,
             self.page_8070,
             self.wires[channel_index],
@@ -531,18 +604,21 @@ mod tests {
 
     #[test]
     fn packets_match_the_lightspeed_layout() {
-        assert_eq!(connection_report(), [0x10, 0xFF, 0x81, 0x02, 0, 0, 0]);
-        let direct = direct_report(0x0B, true);
+        assert_eq!(
+            connection_report_at(DEVICE_INDEX),
+            [0x10, 0xFF, 0x81, 0x02, 0, 0, 0]
+        );
+        let direct = direct_report_at(DEVICE_INDEX, 0x0B, true);
         assert_eq!(&direct[..6], &[0x11, 0xFF, 0x0B, 0x80, 1, 1]);
         assert!(direct[6..].iter().all(|&b| b == 0));
         let red = Color { r: 255, g: 0, b: 0 };
-        let zone = color_report(0x0B, true, 2, 3, red);
+        let zone = color_report_at(DEVICE_INDEX, 0x0B, true, 2, 3, red);
         assert_eq!(&zone[..9], &[0x11, 0xFF, 0x0B, 0x30, 2, 3, 255, 0, 0]);
         assert_eq!(zone[4 + 12], 0);
-        let saved = color_report(0x0C, false, 0, 1, red);
+        let saved = color_report_at(DEVICE_INDEX, 0x0C, false, 0, 1, red);
         assert_eq!(saved[3], CMD_SET_8071);
         assert_eq!(saved[4 + 12], 0x01);
-        let control = control_8071_report(0x0C);
+        let control = control_8071_report_at(DEVICE_INDEX, 0x0C);
         assert_eq!(&control[..7], &[0x11, 0xFF, 0x0C, 0x50, 1, 3, 5]);
     }
 

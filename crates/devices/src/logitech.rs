@@ -7,9 +7,9 @@
 //! color (`@save :white_check_mark:`); the save report is not sent. The G600 and G933
 //! do not store the color.
 //!
-//! `DetectLogitechHIDPP20` and `DetectLogitechLightspeedReceiver` stay uncovered. The
-//! first is a generic probe of every unmatched Logitech HID device, and the second
-//! enumerates whatever is paired to the receiver.
+//! `DetectLogitechHIDPP20` is the generic probe for Logitech devices that have no
+//! more specific detector. `DetectLogitechLightspeedReceiver` enumerates whatever
+//! is paired to the receiver.
 
 use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, DeviceSyncMode,

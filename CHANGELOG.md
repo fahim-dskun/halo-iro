@@ -4,6 +4,126 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ## Unreleased
 
+### Added
+
+- Corsair Void Pro Wireless and Void Pro USB. Left and right earcup colors. Host control is requested again every second while colors are sent, and closing the device returns lighting to the headset firmware.
+- Ducky Shine 7, One 2 RGB, and One 2 RGB TKL. Per-key direct color. Nothing is saved.
+- EVGA Z15 and Z20 keyboards. Per-key direct color, including the Z20 side LEDs and macro keys. The save report is not sent.
+- Fractal Design Scape, wireless and wired. Six LEDs on each cup. Direct color is streamed and resent every 2 seconds. Closing the device stops the stream. Nothing is saved.
+- Glorious Model O / O- Wireless and Model D / D- Wireless, cable and dongle. One static color. The mouse stores the color, so an unchanged frame is not written again.
+- GameSir Nova 2 Lite, wired and wireless. One direct color. Nothing is saved.
+- Ionico keyboard and front light bar. Four keyboard zones and 22 bar LEDs. Direct color. The save command is not sent.
+- Logitech Lightspeed receiver and Powerplay receiver. The paired device is read from the receiver, then lit with the Lightspeed zone colors.
+- MNT Reform and Pocket Reform keyboards. Per-key direct color. Nothing is saved.
+- NZXT Kraken X2 and Kraken M2. Logo and eight ring LEDs. Direct color. Nothing is saved.
+- Red Square Keyrox TKL and Keyrox TKL V2. Per-key custom color. Nothing is saved.
+- Roccat Kone Pro Air and the wired Kone Pro Air. Two button LEDs. Direct color. The mouse saves on its own, so unchanged frames are skipped.
+- Roccat Kova and Kova White. Wheel and stripe colors in the static profile. The mouse saves the profile, so unchanged frames are skipped.
+- Roccat Kone Aimo and Kone Aimo 16K. Eleven direct LEDs. Nothing is saved.
+- Roccat Sense Aimo Mid and Sense Aimo XXL. Two direct LEDs. The pad saves on its own, so unchanged frames are skipped.
+- Akko 3068B Plus, PC75B Plus, and Dukharo VN66. One static color. Writes are paced, and unchanged frames are skipped.
+- SRGBmods Pico LED Controller and LED Controller v1. Direct addressable channels. Nothing is saved.
+- Valkyrie VK99 and VK99 Pro. Per-key direct color. Nothing is saved.
+- ViewSonic XG270QG and XG271QG. Base and rear static colors. The monitor saves the color, so unchanged frames are skipped.
+- AMD Wraith Prism. Logo, fan, and 15 ring LEDs in direct mode. Nothing is saved.
+- AOC GK500. Per-key custom color. Nothing is saved.
+- AOC GM500. Logo and scroll wheel colors. Nothing is saved.
+- AOC AGON AMM700. One direct color. Nothing is saved.
+- Acer Nitro HID keyboard and onboard LED. Four keyboard zones and one LED. Nothing is saved.
+- Alienware AW3226Q. Logo and power button colors. Nothing is saved.
+- Alienware AW3423DWF. Logo, number, and power button colors. Nothing is saved.
+- Alienware AW410K. Per-key direct color. Nothing is saved.
+- Alienware AW510K. Per-key direct color, including the logo. Nothing is saved.
+- Dell G Series LED Controller. Zone colors through the non-saved static animation. The save animation is not sent.
+- Alienware AW3225QF. Logo, number, and power button colors. Nothing is saved.
+- Anne Pro 2. Per-key direct color. Nothing is saved.
+- ASUS ROG Omni Receiver. Unlocks LampArray forwarding, then sets lamp colors. Nothing is saved.
+- Bloody B820R. Per-key direct color. Closing the keyboard releases control. Nothing is saved.
+- Clevo Keyboard (ITE 8291). Direct color on the 6 by 21 key matrix. Nothing is saved.
+- Clevo Keyboard (ITE 829x). Per-key direct color. The BIOS save command is not sent.
+- CLEVO Lightbar. One direct color. Nothing is saved.
+- Corsair K55 RGB PRO XT. Per-key direct color. The last frame is resent so the keyboard does not fall back to rainbow. Nothing is saved.
+- Cougar 700K EVO. Per-key direct color. The save command is not sent.
+- Cougar Revenger ST. Bottom, wheel, and logo direct color. Nothing is saved.
+- Creative SoundBlasterX G6. Logo direct color. Nothing is saved.
+- CRYORIG H7 Quad Lumi. Logo and underglow direct color. Nothing is saved.
+- Dark Project KD3B V2. Per-key direct color. Nothing is saved.
+- Dream Cheeky Webmail Notifier. One direct color. Nothing is saved.
+- Ducky One Series RGB. Per-key direct color. The save command is not sent.
+- EK Loop Connect. One static color. The controller saves the color, so unchanged frames are skipped.
+- EVGA X12. Side, wheel, and logo static color. Nothing is saved.
+- Edifier Halo Pixelbar. Ambient and screen static color. The speaker saves the color, so unchanged frames are skipped.
+- Elgato Stream Deck MK.2. Each button is painted with a solid JPEG. Nothing is saved.
+- Genesis Xenon 200. One static color. The mouse saves the color, so unchanged frames are skipped.
+- Gigabyte AORUS ATC800. Fan and top static color. The cooler saves the color, so unchanged frames are skipped.
+- Gigabyte Aorus M2. One direct color. Nothing is saved.
+- Gigabyte AORUS C300 GLASS. One static color. The case saves the color, so unchanged frames are skipped.
+- Gigabyte Aorus Waterforce X II 360. Pump ring static color. The LCD is not driven.
+- HP Omen 30L. Logo, light bar, cooler, and fan direct color. Nothing is saved.
+- HYTE Keeb TKL. Per-key and underglow direct color. Nothing is saved.
+- Holtek USB Gaming Mouse. One static color. Nothing is saved.
+- Motospeed V70. One static color. The mouse saves the color, so unchanged frames are skipped.
+- JGINYUE Internal USB Controller. Two addressable headers. Nothing is saved.
+- JGINYUE Internal USB Controller V2. Addressable headers over the board serial port. Nothing is saved.
+- Keychron K3 V2. Per-key custom colors. The keyboard saves the frame, so unchanged frames are skipped.
+- Klipsch ProMedia Lumina. Per-LED satellite color. Nothing is saved.
+- LG 27GN950-B Monitor. 48-LED direct color. The monitor saves the frame, so unchanged frames are skipped.
+- Lego Dimensions Toypad Base. Center, left, and right direct color. Nothing is saved.
+- Lenovo Legion K500. Custom key colors share one color. The keyboard saves the frame, so unchanged frames are skipped.
+- Lenovo Legion K510 Mini Pro. One static color. The keyboard saves the color, so unchanged frames are skipped.
+- Lenovo Legion M300. One static color. The mouse saves the color, so unchanged frames are skipped.
+- Lenovo motherboard lighting. Seven zone colors. The save command is not sent. Boards other than 3787 and 378B may save every change, so unchanged frames are skipped.
+- Lexip Np93 ALPHA. One direct color. Nothing is saved.
+- LightSalt keyboard and keypad. Per-key custom color and a color filter. The save command is not sent.
+- Logitech HID++ 2.0. Zone, per-key, and headset direct color for devices with no more specific detector. Closing the device returns lighting to the firmware. Nothing is saved.
+- Luxafor Flag. Flag and rear direct color. Nothing is saved.
+- MSI 3-Zone laptop keyboard. Left, middle, right, and Aux colors. Nothing is saved.
+- MSI Clutch GM11. One static color. The mouse saves the color, so unchanged frames are skipped.
+- MSI Keyboard MS-1565. Four zone colors in steady mode. The keyboard saves the color, so unchanged frames are skipped.
+- MSI monitor gaming controller. Rear direct color. The save byte is not sent.
+- MSI Optix. Twelve backside direct LEDs. Nothing is saved.
+- MSI Vigor GK30. Six zone colors from the keyboard palette. The keyboard saves the color, so unchanged frames are skipped.
+- MadCatz Cyborg Gaming Light. One direct color. Nothing is saved.
+- VSG Mintaka. Per-key custom color. The keyboard saves the color, so unchanged frames are skipped.
+- Mountain Everest 60. Per-key direct color, including the edge and keypad LEDs. The save command is not sent.
+- Mountain Everest. Keyboard, numpad, edge, and wheel colors. The save command is not sent.
+- N5312A USB Optical Mouse. One direct color. Nothing is saved.
+- NZXT Smart Device V1. Direct color for the connected Hue+ strips or Aer RGB fans. Nothing is saved.
+- NZXT Lift. Six direct LEDs. Nothing is saved.
+- Nvidia ESA on the Dell XPS 730x. Five zone colors. The case saves the color, so unchanged frames are skipped.
+- OKS Optical Axis RGB. Per-key direct color. Nothing is saved.
+- Patriot Viper V550. Seven direct LEDs. Nothing is saved.
+- Thermaltake Poseidon Z RGB. Per-key direct color. Nothing is saved.
+- Realtek RTL9209. Direct ARGB strips. Closing the device returns the strips to firmware lighting. The LED-count flash write is not sent.
+- Robobloq Monitor Light Strip. Direct color. The strip stores the frame, so an unchanged frame is not written again.
+- Roccat Burst Core and Burst Pro. Scroll wheel, and the logo on the Burst Pro. Direct color. The mouse stores the frame, so an unchanged frame is not written again. The flash mode write is not sent.
+- Roccat Burst Pro Air. Four direct LEDs. Nothing is saved.
+- Roccat Elo 7.1. One direct color. Nothing is saved.
+- Roccat Horde Aimo. Six direct zone colors. Nothing is saved.
+- Roccat Kone Pro. Left and right button direct color. The mouse stores the frame, so an unchanged frame is not written again. The flash mode write is not sent.
+- Roccat Kone XP. Twenty direct LEDs. The mouse stores the frame, so an unchanged frame is not written again. The profile mode write is not sent.
+- Roccat Kone XTD. Four direct LEDs. Closing the device returns lighting to the mouse profile. The profile write is not sent.
+- Akko 5075B Plus. One static color. The keyboard stores the color, so an unchanged frame is not written again. USB ID 3151:4015 is shared with the Attack Shark K86 and is told apart by the product name.
+- Skyloong GK68HE Pro. Per-key custom layer. The keyboard stores the layer, so an unchanged frame is not written again.
+- SayoDevice E1. One static underglow color. The save command is not sent.
+- Genesis Thor 300. Per-key custom color. The keyboard stores the frame, so an unchanged frame is not written again.
+- Sinowealth 010C keyboards, including AULA F75, F87 Pro, and F99, Kreo Swarm, LEOBOG Hi75C Pro, and Redragon K686 Eisa Pro. Direct color. The last frame is resent so the keyboard stays in direct mode. Nothing is saved.
+- Skydimo SK0902. 49-LED matrix in green, red, blue. Nothing is saved.
+- Skyloong GK104 Pro. Per-key direct color. Closing the device returns lighting to the keyboard firmware. The save command is not sent.
+- Tecknet M008. One inverted logo color. Nothing is saved.
+- ThingM blink(1) mk2. Two direct LEDs. Nothing is saved.
+- Trust GXT 114. One static color. The mouse saves the color, so an unchanged frame is not written again.
+- Trust GXT 180. One static color. The mouse saves the color, so an unchanged frame is not written again.
+- Turtle Beach Command Series KP7. 33 direct LEDs. The last frame is resent so the keypad stays in direct mode. Nothing is saved.
+- ViewSonic XG270QC. Base and rear static colors. The monitor saves the color, so an unchanged frame is not written again.
+- Winbond Gaming Keyboard, including Pulsar PCMK and KT108. Per-key custom color. The keyboard saves the color, so an unchanged frame is not written again.
+- EVGA X20 Gaming Mouse and X20 USB Receiver. Front, wheel, and logo static colors. The mouse saves the color, so an unchanged frame is not written again.
+- Witmod GK8110 and GK8120 keyboards. Per-key custom color. The keyboard saves the color, so an unchanged frame is not written again.
+- XPG Summoner Gaming Keyboard. Per-key direct color. Nothing is saved.
+- ZET Blade Optical. Per-key custom color. The keyboard saves the color, so an unchanged frame is not written again.
+- Zalman Z Sync. Eight addressable headers. Direct color is committed again when the controller has been quiet for a second. Nothing is saved.
+- ZET Fury Pro. Seven mouse LEDs in custom mode. The mouse saves the color, so an unchanged frame is not written again.
+
 ## 1.1.5 (beta)
 
 - Fixed detection of MSI boards that use the common `0DB0:0076` controller and a 185-byte Mystic Light report, including X670E GAMING PLUS WIFI. JRGB and the ARGB headers are read again instead of being probed as 800-series headers.
