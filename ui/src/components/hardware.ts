@@ -6,7 +6,7 @@ import { getHardwarePalette, type HardwarePalette } from '../themes.ts';
 type Key = Point & { w: number; h: number };
 type Ctx = CanvasRenderingContext2D;
 export type Layout = {
-  kind: 'keyboard' | 'ram' | 'fan' | 'gpu' | 'strip' | 'bulb' | 'panel' | 'bar';
+  kind: 'keyboard' | 'ram' | 'fan' | 'gpu' | 'strip' | 'bulb' | 'panel' | 'bar' | 'headset';
   category?: DeviceCategory;
   template?: DeviceTemplate;
   points: Key[];
@@ -41,6 +41,7 @@ export function shape(d: ChannelMapping): Layout['kind'] {
     return 'fan';
   }
   if (d.template === 'gpu' || d.category === 'gpu') return 'gpu';
+  if (d.category === 'headset') return 'headset';
   if (isNetworkLight(d)) {
     const text = lightText(d);
     if (text.includes('nanoleaf')) return 'panel';
@@ -109,7 +110,7 @@ function keyboard(n: number): Key[] {
 export function geometry(dev: ChannelMapping, width: number, height: number): Layout {
   const kind = shape(dev);
   const n = previewLedCount(dev);
-  const ratio = { keyboard: 2.48, ram: 0.245, fan: 1, gpu: 3.7, strip: 7, bulb: 1, panel: 1, bar: 2.6 }[kind];
+  const ratio = { keyboard: 2.48, ram: 0.245, fan: 1, gpu: 3.7, strip: 7, bulb: 1, panel: 1, bar: 2.6, headset: 1.42 }[kind];
   const w = Math.min(width, height * ratio) * 0.94;
   const h = w / ratio;
   const cx = width / 2;
@@ -148,6 +149,12 @@ export function geometry(dev: ChannelMapping, width: number, height: number): La
       return { x: bulb.x, y: bulb.domeY, w: bulb.domeW, h: bulb.domeH };
     }
     if (kind === 'bar') return { x: cx + f * w * 0.78, y: cy, w: (w * 0.72) / n, h: h * 0.42 };
+    if (kind === 'headset') {
+      const cup = headsetMetrics(w, h, cx, cy);
+      if (n === 1) return { x: cx, y: cup.cupY, w: cup.cupX * 2 + cup.shellW, h: cup.shellH };
+      const side = i === 0 ? -1 : 1;
+      return { x: cx + side * cup.cupX, y: cup.cupY, w: cup.shellW, h: cup.shellH };
+    }
     if (kind === 'panel') {
       const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
       const rows = Math.max(1, Math.ceil(n / cols));
@@ -171,6 +178,50 @@ function rect(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath();
   c.roundRect(x - w / 2, y - h / 2, w, h, r);
   c.fill();
+}
+
+function headsetMetrics(w: number, h: number, x: number, y: number) {
+  return {
+    x,
+    y,
+    w,
+    h,
+    bandY: y + h * 0.28,
+    bandOuter: w * 0.43,
+    bandInner: w * 0.315,
+    sliderW: w * 0.085,
+    sliderH: h * 0.17,
+    cupX: w * 0.30,
+    cupY: y + h * 0.20,
+    shellW: w * 0.20,
+    shellH: h * 0.54,
+    padW: w * 0.11,
+    padH: h * 0.46,
+    tilt: 0.18,
+  };
+}
+
+function headsetBand(c: Ctx, cup: ReturnType<typeof headsetMetrics>) {
+  const start = Math.PI * 1.08;
+  const end = Math.PI * 1.92;
+  c.beginPath();
+  c.arc(cup.x, cup.bandY, cup.bandOuter, start, end);
+  c.arc(cup.x, cup.bandY, cup.bandInner, end, start, true);
+  c.closePath();
+}
+
+function headsetCup(c: Ctx, cup: ReturnType<typeof headsetMetrics>, side: number, part: 'shell' | 'pad') {
+  const cx = cup.x + side * cup.cupX;
+  c.save();
+  c.translate(cx, cup.cupY);
+  c.rotate(side * cup.tilt);
+  c.beginPath();
+  if (part === 'shell') {
+    c.ellipse(side * cup.shellW * 0.08, 0, cup.shellW * 0.52, cup.shellH * 0.50, 0, 0, Math.PI * 2);
+  } else {
+    c.ellipse(-side * cup.shellW * 0.28, cup.shellH * 0.02, cup.padW * 0.55, cup.padH * 0.48, 0, 0, Math.PI * 2);
+  }
+  c.restore();
 }
 
 function bulbMetrics(w: number, h: number, x: number, y: number) {
@@ -260,13 +311,60 @@ export function drawCase(c: Ctx, layout: Layout, palette: HardwarePalette = DEFA
   const { kind, category, template, w, h, center: { x, y } } = layout;
   const rCorner = Math.min(w, h) * 0.11;
 
-  c.fillStyle = palette.caseBg;
-  c.lineWidth = 1.25;
-  c.strokeStyle = palette.caseBorder;
-  rect(c, x, y, w, h, rCorner);
-  c.stroke();
+  if (kind !== 'headset') {
+    c.fillStyle = palette.caseBg;
+    c.lineWidth = 1.25;
+    c.strokeStyle = palette.caseBorder;
+    rect(c, x, y, w, h, rCorner);
+    c.stroke();
+  }
 
-  if (kind === 'gpu' || kind === 'fan') {
+  if (kind === 'headset') {
+    const cup = headsetMetrics(w, h, x, y);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+
+    for (const side of [-1, 1]) {
+      const sliderX = x + side * (cup.bandOuter + cup.bandInner) * 0.48;
+      const sliderY = cup.bandY + Math.sin(Math.PI * 1.08) * ((cup.bandOuter + cup.bandInner) / 2);
+      c.strokeStyle = palette.bladeBg;
+      c.lineWidth = Math.max(3, h * 0.048);
+      c.beginPath();
+      c.moveTo(sliderX, sliderY + cup.sliderH * 0.28);
+      c.lineTo(x + side * cup.cupX, cup.cupY - cup.shellH * 0.34);
+      c.stroke();
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 1;
+      c.stroke();
+
+      headsetCup(c, cup, side, 'shell');
+      c.fillStyle = palette.bladeBg;
+      c.fill();
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 1.2;
+      c.stroke();
+
+      c.fillStyle = palette.bladeBg;
+      c.beginPath();
+      c.roundRect(sliderX - cup.sliderW / 2, sliderY - cup.sliderH / 2, cup.sliderW, cup.sliderH, cup.sliderW * 0.28);
+      c.fill();
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 1.15;
+      c.stroke();
+    }
+
+    headsetBand(c, cup);
+    c.fillStyle = palette.bladeBg;
+    c.fill();
+    c.strokeStyle = palette.caseBorder;
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.beginPath();
+    c.arc(x, cup.bandY, (cup.bandOuter + cup.bandInner) / 2, Math.PI * 1.18, Math.PI * 1.82);
+    c.strokeStyle = palette.wellBg;
+    c.lineWidth = Math.max(1.6, h * 0.028);
+    c.stroke();
+  } else if (kind === 'gpu' || kind === 'fan') {
     const ring = (cx: number, cy: number, r: number) => {
       c.save();
       c.translate(cx, cy);
@@ -422,6 +520,32 @@ export function drawLight(
       c.strokeStyle = palette.caseBorder;
       c.lineWidth = 2;
       c.stroke();
+    }
+    return;
+  }
+  if (l.kind === 'headset') {
+    const cup = headsetMetrics(l.w, l.h, l.center.x, l.center.y);
+    const sides = l.points.length === 1 ? [-1, 1] : [i === 0 ? -1 : 1];
+    for (const side of sides) {
+      headsetCup(c, cup, side, 'shell');
+      c.strokeStyle = fill;
+      c.lineWidth = Math.max(2.2, cup.shellW * 0.22);
+      c.stroke();
+      c.shadowBlur = 0;
+      headsetCup(c, cup, side, 'pad');
+      c.fillStyle = palette.wellBg;
+      c.fill();
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 1;
+      c.stroke();
+    }
+    if (hover) {
+      c.strokeStyle = palette.caseBorder;
+      c.lineWidth = 2;
+      for (const side of sides) {
+        headsetCup(c, cup, side, 'shell');
+        c.stroke();
+      }
     }
     return;
   }

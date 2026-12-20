@@ -350,6 +350,7 @@
 .fixture.bulb { aspect-ratio: 1; width: calc(14% * var(--size)); }
 .fixture.panel { aspect-ratio: 1; width: calc(16% * var(--size)); }
 .fixture.bar { aspect-ratio: 2.6; width: calc(18% * var(--size)); }
+.fixture.headset { aspect-ratio: 1.42; width: calc(20% * var(--size)); }
 .fixture-body, .fixture-body .hi-diagram { display: block; width: 100%; height: 100%; margin: 0; padding: 0; background: none; cursor: move; overflow: visible; }
 .fixture-body { border-radius: 10px; position: absolute; inset: 0; }
 .fixture-body .hi-diagram { pointer-events: none; }

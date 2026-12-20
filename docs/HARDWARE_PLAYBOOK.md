@@ -10,7 +10,7 @@ Use interface 1 (usage page 0x0001, usage 0x0000, no report ID) of 3837:3026 or 
 
 ### Corsair HS80 RGB Wireless
 
-Use interface 3, usage page 0xff42, usage 1. The USB cable is 1b1c:0a69 and is addressed as target 0x08. The receiver is 1b1c:0a6b and reaches the paired headset as target 0x09. Reports are 64 bytes and start with output id 0x02. Replies start with 0x01, then the channel, the echoed command and a status of 0. Lighting needs software render mode `01 03 00 02`, an open lighting handle `0D 00 01`, then a planar RGB write for the ear cups. Closing the device returns render mode to the headset firmware. Firmware 5.8.48 acknowledges a color while the microphone is muted and shows it after the arm comes down. Discovery runs only while experimental devices are on.
+Use interface 3, usage page 0xff42, usage 1. The USB cable is 1b1c:0a69 and is addressed as target 0x08. The receiver is 1b1c:0a6b and reaches the paired headset as target 0x09. Reports are 64 bytes and start with output id 0x02. Replies start with 0x01, then the channel, the echoed command and a status of 0. Lighting needs software render mode `01 03 00 02`, an open lighting handle `0D 00 01`, then a planar RGB write for the ear cups. Opening that handle again returns status 3, which means it is already open. Closing the device returns render mode to the headset firmware. Firmware 5.8.48 acknowledges a color while the microphone is muted and shows it after the arm comes down. Discovery runs only while experimental devices are on.
 
 ## ARGB headers
 

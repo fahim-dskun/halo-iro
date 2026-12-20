@@ -304,6 +304,12 @@
   padding: 14px 14px 8px;
   text-align: left;
 }
+.device-issue {
+  margin: 0 14px 8px;
+  color: #e11d48;
+  font-size: 12px;
+  line-height: 1.35;
+}
 .device-open .card-title, .light-label .card-title, .device-open strong, .light-label strong {
   font-weight: 400;
   font-size: 1.0625rem;

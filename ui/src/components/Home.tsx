@@ -37,6 +37,7 @@ import {usePresetActions} from './PresetActions';
 export type Page = 'home' | 'canvas' | 'calibration' | 'bluetooth' | 'hardware' | 'about';
 type Props = {
   panel: Panel;
+  lightingError: string | null;
   diagram: (d: ChannelMapping) => React.ReactNode;
   studio: (d: ChannelMapping) => void;
   room: RoomConfig;
@@ -337,6 +338,13 @@ function Presets({
   );
 }
 
+export function lightingErrorFor(deviceId: string, lightingError: string | null) {
+  if (!lightingError) return '';
+  const prefix = deviceId + ':';
+  if (!lightingError.startsWith(prefix)) return '';
+  return lightingError.slice(prefix.length).trim() || lightingError;
+}
+
 function DeviceCard({ p, d }: { p: Props; d: ChannelMapping }) {
   const locked = !!d.locked;
   const fixed = (d.sync_mode ?? d.default_sync_mode) === 'static_only';
@@ -357,6 +365,7 @@ function DeviceCard({ p, d }: { p: Props; d: ChannelMapping }) {
         </span>
         {p.diagram(d)}
       </button>
+      {lightingErrorFor(d.device_id, p.lightingError) && <p role="alert" className="device-issue">{lightingErrorFor(d.device_id, p.lightingError)}</p>}
       <div className="device-adjust">
         <button
           className="sync-chip"

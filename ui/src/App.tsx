@@ -3,7 +3,7 @@ import {PresetActionsProvider} from './components/PresetActions';
 import {TransferPanel} from './components/TransferPanel';
 import {readAltered,saveAltered,downloadJson,PREF_KEYS,TRANSFER_FORMAT,type Section,validateProfile,validateAltered} from './transfer';
 import {PRESET_CATALOG} from './presets';
-import {Home,type Page} from './components/Home';
+import {Home,lightingErrorFor,type Page} from './components/Home';
 import {ColorCalibration} from './components/ColorCalibration';
 import {useBluetooth} from './components/useBluetooth';
 import {SpatialCanvas} from './components/SpatialCanvas';
@@ -138,6 +138,22 @@ const INITIAL_DEVICES: ChannelMapping[] = [
     needs_mapping: false,
     enabled: true,
   },
+  {
+    device_id: 'virtual::headset',
+    channel_index: 0,
+    nickname: 'Headset',
+    hardware_label: 'Ear cups',
+    bus: 'USB HID',
+    template: 'custom_zone',
+    category:'headset', auto_classified:true,
+    led_count: 1,
+    mirrored_copies: 1,
+    position: { x: 0.22, y: 0.62 },
+    requires_pawnio: false,
+    needs_mapping: false,
+    enabled: true,
+    default_sync_mode: 'static_only',
+  },
 ];
 
 type PreviewColor = { r: number; g: number; b: number };
@@ -183,11 +199,12 @@ export function App() {
   const [ramDiag,setRamDiag]=useState<string[]>([]);
   const [gpuDiag, setGpuDiag] = useState<string[]>([]);
   const [diagError, setDiagError] = useState<string | null>(null);
+  const [lightingError, setLightingError] = useState<string | null>(null);
   const [exportPath,setExportPath] = useState('');
   useEffect(() => {
     if (!desktop) return;
     let live=true;
-    const check=()=>void Promise.all([invoke<string[]>('unavailable_lamps'),invoke<string|null>('lighting_error')]).then(([v,err])=>{if(live){setLamps(v);setDiagError(err);if(err)setError(err)}}).catch(()=>{});
+    const check=()=>void Promise.all([invoke<string[]>('unavailable_lamps'),invoke<string|null>('lighting_error')]).then(([v,err])=>{if(live){setLamps(v);setDiagError(err);setLightingError(err)}}).catch(()=>{});
     check(); const timer=window.setInterval(check,4000);
     void invoke<typeof hid>('get_hid_devices').then(v=>{if(live)setHid(v)}).catch(e=>{if(live)setError(String(e))});
     void invoke<string[]>('gpu_diagnostics').then(v=>{if(live)setGpuDiag(v)}).catch(()=>{});
@@ -1298,7 +1315,7 @@ export function App() {
         </div>}
         {desktop && !config && !error && <p role="status">Loading settings and hardware status…</p>}
         {tab==='home'&&(!desktop||config)&&<Home
-          panel={panel} diagram={diagram} studio={d=>{setTab('canvas');openStudio(d)}}
+          panel={panel} lightingError={lightingError} diagram={diagram} studio={d=>{setTab('canvas');openStudio(d)}}
           desktop={desktop} room={room} bluetooth={bluetooth} saveRoom={saveRoom}
           themeId={theme} onTheme={setTheme} on={lightsOn} toggle={togglePower}
           brightness={globals.brightness} dim={brightness=>{editingGlobals.current=true;setGlobals(g=>({...g,brightness}))}}
@@ -1641,7 +1658,7 @@ export function App() {
       {editing && overlay && (overlay.kind==='menu'?
         <CardMenu p={panel} d={editing} x={overlay.x} y={overlay.y} close={()=>setOverlay(null)}
           open={rename=>openStudio(editing,rename)} reset={()=>resetDevice(editing)}/>:
-        <DeviceStudio hardware={editing.hardware_capable && config && <label className="hardware-picker">Hardware Effect<select value={config.gpu_modes?.[channelKey(editing)]??""} disabled={busy||editing.locked} onChange={e=>void persist("set_gpu_mode",{key:channelKey(editing),mode:e.target.value||null})}><option value="">Live Canvas Sync</option>{["Rainbow","Gradient","Whirling","Breathing","Stacking"].map(name=><option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>} key={overlay.key} d={editing} p={panel} rename={overlay.kind==='rename'} error={error} close={()=>setOverlay(null)}>
+        <DeviceStudio hardware={editing.hardware_capable && config && <label className="hardware-picker">Hardware Effect<select value={config.gpu_modes?.[channelKey(editing)]??""} disabled={busy||editing.locked} onChange={e=>void persist("set_gpu_mode",{key:channelKey(editing),mode:e.target.value||null})}><option value="">Live Canvas Sync</option>{["Rainbow","Gradient","Whirling","Breathing","Stacking"].map(name=><option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>} key={overlay.key} d={editing} p={panel} rename={overlay.kind==='rename'} error={lightingErrorFor(editing.device_id, lightingError) || error} close={()=>setOverlay(null)}>
           {diagram(editing,true)}
         </DeviceStudio>)}
       {setup && <SetupWizard offerRam={desktop&&!config?.pawnio_opt_in} admin={admin===true} restart={restartAdmin} installStep={installStep} configureRam={configureRam} panel={panel} close={closeSetup} finish={()=>void finishSetup()} error={error}/>}

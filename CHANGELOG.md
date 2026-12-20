@@ -2,6 +2,14 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## 1.1.9 (beta)
+
+### Fixed
+
+- Corsair HS80 RGB Wireless keeps lighting after the first color. A second open of the lighting handle is treated as already open, and the last color is resent without putting the headset back into hardware mode.
+- A headset is drawn as a headset in the device preview.
+- A light that fails to connect shows that error on that light. Other devices no longer show the same connection error.
+
 ## 1.1.8 (beta)
 
 ### Changed

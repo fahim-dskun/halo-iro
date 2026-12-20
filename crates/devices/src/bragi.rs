@@ -7,6 +7,8 @@
 //! Closing the device returns render mode to the headset firmware.
 //! Firmware 5.8.48 acknowledges colors while the microphone is muted and
 //! shows them after the arm comes down, so the last frame is resent.
+//! Opening the lighting handle a second time returns status 3. That means
+//! the handle is already open, so the driver keeps it and only resends color.
 
 use halo_core_types::*;
 use hidapi::{DeviceInfo, HidApi, HidDevice};
@@ -45,16 +47,31 @@ fn report(target: u8, command: &[u8]) -> [u8; REPORT] {
     packet
 }
 
+fn reply_for(reply: &[u8], n: usize, target: u8, command: u8) -> bool {
+    n >= 4 && reply[0] == 0x01 && reply[1] == target.saturating_sub(8) && reply[2] == command
+}
+
+#[cfg(test)]
 fn reply_matches(reply: &[u8], n: usize, target: u8, command: u8) -> bool {
-    n >= 4
-        && reply[0] == 0x01
-        && reply[1] == target.saturating_sub(8)
-        && reply[2] == command
-        && reply[3] == 0
+    reply_for(reply, n, target, command) && reply[3] == 0
+}
+
+fn handle_ready(status: u8) -> bool {
+    // 0 opens the handle. 3 means this handle is already open.
+    status == 0 || status == 0x03
+}
+
+fn drain(dev: &HidDevice) {
+    let mut reply = [0u8; REPORT];
+    while matches!(dev.read_timeout(&mut reply, 0), Ok(n) if n > 0) {}
 }
 
 fn exchange(dev: &HidDevice, target: u8, command: &[u8], wait: Duration) -> Option<[u8; REPORT]> {
-    if command.is_empty() || dev.write(&report(target, command)).ok()? != REPORT {
+    if command.is_empty() {
+        return None;
+    }
+    drain(dev);
+    if dev.write(&report(target, command)).ok()? != REPORT {
         return None;
     }
     let deadline = Instant::now() + wait;
@@ -70,16 +87,16 @@ fn exchange(dev: &HidDevice, target: u8, command: &[u8], wait: Duration) -> Opti
         if n == 0 {
             return None;
         }
-        if reply[0] == 0x03 {
+        if reply[0] == 0x03 || !reply_for(&reply, n, target, command[0]) {
             continue;
         }
-        return reply_matches(&reply, n, target, command[0]).then_some(reply);
+        return Some(reply);
     }
 }
 
 fn product_id(dev: &HidDevice, target: u8, wait: Duration) -> Option<u16> {
     let reply = exchange(dev, target, &[0x02, 0x12], wait)?;
-    Some(u16::from_le_bytes([reply[4], reply[5]]))
+    (reply[3] == 0).then_some(u16::from_le_bytes([reply[4], reply[5]]))
 }
 
 fn color_command(color: Color) -> [u8; 15] {
@@ -99,21 +116,24 @@ struct Shared {
 
 fn enter_software(shared: &mut Shared) -> Result<(), DeviceError> {
     let timeout = || DeviceError::TransientIo("HS80 did not respond".into());
-    exchange(
+    let mode = exchange(
         &shared.device,
         shared.target,
         &[0x01, 0x03, 0x00, 0x02],
         Duration::from_millis(400),
     )
     .ok_or_else(timeout)?;
-    if exchange(
+    if mode[3] != 0 {
+        return Err(timeout());
+    }
+    let opened = exchange(
         &shared.device,
         shared.target,
         &[0x0d, 0x00, 0x01],
         Duration::from_millis(400),
     )
-    .is_none()
-    {
+    .ok_or_else(timeout)?;
+    if !handle_ready(opened[3]) {
         let _ = exchange(
             &shared.device,
             shared.target,
@@ -127,14 +147,18 @@ fn enter_software(shared: &mut Shared) -> Result<(), DeviceError> {
 }
 
 fn send_color(shared: &mut Shared) -> Result<(), DeviceError> {
-    exchange(
+    let reply = exchange(
         &shared.device,
         shared.target,
         &color_command(shared.color),
         Duration::from_millis(400),
     )
-    .map(|_| ())
-    .ok_or_else(|| DeviceError::TransientIo("HS80 did not respond".into()))
+    .ok_or_else(|| DeviceError::TransientIo("HS80 did not respond".into()))?;
+    if reply[3] == 0 {
+        Ok(())
+    } else {
+        Err(DeviceError::TransientIo("HS80 did not respond".into()))
+    }
 }
 
 fn keepalive(shared: &Mutex<Shared>, stop: &AtomicBool) {
@@ -146,9 +170,11 @@ fn keepalive(shared: &Mutex<Shared>, stop: &AtomicBool) {
         let Ok(mut state) = shared.lock() else {
             return;
         };
-        if state.active {
-            let _ = enter_software(&mut state);
-            let _ = send_color(&mut state);
+        if state.active && send_color(&mut state).is_err() {
+            state.active = false;
+            if enter_software(&mut state).is_ok() {
+                let _ = send_color(&mut state);
+            }
         }
     }
 }
@@ -276,7 +302,12 @@ impl RgbDevice for Headset {
                 self.keepalive = Some(thread::spawn(move || keepalive(&shared, &stop)));
             }
         }
-        send_color(&mut state)
+        if send_color(&mut state).is_err() {
+            state.active = false;
+            enter_software(&mut state)?;
+            send_color(&mut state)?;
+        }
+        Ok(())
     }
 }
 
@@ -320,6 +351,15 @@ mod tests {
         assert!(!reply_matches(&cable, cable.len(), 0x09, 0x02));
         let wireless = [0x01, 0x01, 0x02, 0x00, 0x69, 0x0a];
         assert!(reply_matches(&wireless, wireless.len(), 0x09, 0x02));
+        let already_open = [0x01, 0x00, 0x0d, 0x03];
+        assert!(reply_for(&already_open, already_open.len(), 0x08, 0x0d));
+        assert!(!reply_matches(
+            &already_open,
+            already_open.len(),
+            0x08,
+            0x0d
+        ));
+        assert!(handle_ready(0) && handle_ready(0x03) && !handle_ready(0x06));
         assert!(known_headset(0x0a69) && known_headset(0x0a71));
         assert!(!known_headset(0x0a6b));
     }
