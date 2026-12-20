@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-ble"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-core-types",
  "serde",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-hid"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-core-types",
  "hidapi",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-lamparray"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-core-types",
  "windows 0.62.2",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-nvapi"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "serde",
  "thiserror",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "halo-bus-pawnio"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "serde",
  "thiserror",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "halo-conflict-guard"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "serde",
  "sysinfo",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "halo-core-types"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "halo-devices"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-bus-lamparray",
  "halo-bus-nvapi",
@@ -271,14 +271,14 @@ dependencies = [
 
 [[package]]
 name = "halo-effect-engine"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-core-types",
 ]
 
 [[package]]
 name = "halo-iro-daemon"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "embed-resource",
  "halo-bus-ble",
@@ -298,7 +298,7 @@ dependencies = [
 
 [[package]]
 name = "halo-iro-discovery"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "halo-bus-hid",
  "halo-bus-nvapi",

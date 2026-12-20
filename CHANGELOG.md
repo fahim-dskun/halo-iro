@@ -2,7 +2,7 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
-## Unreleased
+## 1.1.8 (beta)
 
 ### Changed
 
