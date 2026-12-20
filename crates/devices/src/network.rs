@@ -7,6 +7,7 @@ use halo_core_types::{
     HaloConfig, NetworkLightProtocol, NetworkLightTarget, RgbDevice,
 };
 use std::io::ErrorKind;
+use std::io::Read;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::Mutex;
@@ -494,6 +495,9 @@ fn light(
         NetworkLightProtocol::Yeelight => "yeelight",
         NetworkLightProtocol::Lifx => "lifx",
         NetworkLightProtocol::Nanoleaf => "nanoleaf",
+        NetworkLightProtocol::ElgatoLight => "elgato",
+        NetworkLightProtocol::PhilipsHue => "hue",
+        NetworkLightProtocol::KasaSmart => "kasa",
         _ => "wled",
     };
     NetworkLightTarget {
@@ -558,9 +562,187 @@ fn ssdp_from_reply(text: &str, src: IpAddr) -> Option<NetworkLightTarget> {
             format!("Nanoleaf ({ip})"),
             12,
         ))
+    } else if lower.contains("ipbridge")
+        || lower.contains("hue-bridgeid")
+        || (lower.contains("philips") && lower.contains("hue"))
+    {
+        Some(light(
+            NetworkLightProtocol::PhilipsHue,
+            ip.clone(),
+            80,
+            format!("Philips Hue ({ip})"),
+            1,
+        ))
+    } else if lower.contains("elgato") {
+        Some(light(
+            NetworkLightProtocol::ElgatoLight,
+            ip.clone(),
+            9123,
+            format!("Elgato ({ip})"),
+            1,
+        ))
     } else {
         None
     }
+}
+
+fn kasa_encrypt(json: &str) -> Vec<u8> {
+    let mut key = 0xABu8;
+    json.as_bytes()
+        .iter()
+        .map(|&b| {
+            let enc = b ^ key;
+            key = enc;
+            enc
+        })
+        .collect()
+}
+
+fn kasa_decrypt(bytes: &[u8]) -> Option<String> {
+    let payload = if bytes.len() > 4 {
+        let len = u32::from_be_bytes(bytes[0..4].try_into().ok()?) as usize;
+        if len + 4 == bytes.len() {
+            &bytes[4..]
+        } else {
+            bytes
+        }
+    } else {
+        bytes
+    };
+    let mut key = 0xABu8;
+    let mut out = Vec::with_capacity(payload.len());
+    for &b in payload {
+        let dec = b ^ key;
+        key = b;
+        out.push(dec);
+    }
+    String::from_utf8(out).ok()
+}
+
+fn kasa_from_reply(bytes: &[u8], src: IpAddr) -> Option<NetworkLightTarget> {
+    let text = kasa_decrypt(bytes)?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let info = value.get("system")?.get("get_sysinfo")?;
+    let alias = info
+        .get("alias")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Kasa")
+        .trim();
+    let model = info
+        .get("model")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let looks_like_light = info.get("light_state").is_some()
+        || info.get("is_dimmable").and_then(|v| v.as_i64()) == Some(1)
+        || model.starts_with("kl")
+        || model.starts_with("lb")
+        || model.contains("bulb")
+        || alias.to_ascii_lowercase().contains("bulb");
+    if !looks_like_light {
+        return None;
+    }
+    let ip = src.to_string();
+    let name = if alias.is_empty() {
+        format!("Kasa ({ip})")
+    } else {
+        alias.to_string()
+    };
+    Some(light(NetworkLightProtocol::KasaSmart, ip, 9999, name, 1))
+}
+
+fn http_body(response: &str) -> &str {
+    response.split("\r\n\r\n").nth(1).unwrap_or(response).trim()
+}
+
+fn hue_from_config(body: &str, host: &str) -> Option<NetworkLightTarget> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    value.get("bridgeid")?;
+    let name = value
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Philips Hue");
+    Some(light(
+        NetworkLightProtocol::PhilipsHue,
+        host.to_string(),
+        80,
+        format!("{name} ({host})"),
+        1,
+    ))
+}
+
+fn elgato_from_http(body: &str, host: &str) -> Option<NetworkLightTarget> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let leds = value
+        .get("numberOfLights")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(1)
+        .max(1) as usize;
+    if value.get("lights").is_none()
+        && value.get("productName").is_none()
+        && value.get("displayName").is_none()
+    {
+        return None;
+    }
+    let name = value
+        .get("displayName")
+        .and_then(|v| v.as_str())
+        .or_else(|| value.get("productName").and_then(|v| v.as_str()))
+        .unwrap_or("Elgato");
+    Some(light(
+        NetworkLightProtocol::ElgatoLight,
+        host.to_string(),
+        9123,
+        format!("{name} ({host})"),
+        leds,
+    ))
+}
+
+fn http_get(host: &str, port: u16, path: &str) -> Option<String> {
+    let addr = SocketAddr::from((host.parse::<Ipv4Addr>().ok()?, port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(80)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
+    let req = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut body = String::new();
+    stream.read_to_string(&mut body).ok()?;
+    Some(body)
+}
+
+fn probe_http_hosts(hosts: &[Ipv4Addr]) -> Vec<NetworkLightTarget> {
+    if hosts.is_empty() {
+        return Vec::new();
+    }
+    let workers = 48.min(hosts.len());
+    let chunk = hosts.len().div_ceil(workers);
+    let mut handles = Vec::new();
+    for slice in hosts.chunks(chunk.max(1)) {
+        let slice = slice.to_vec();
+        handles.push(thread::spawn(move || {
+            let mut found = Vec::new();
+            for host in slice {
+                let ip = host.to_string();
+                if let Some(response) = http_get(&ip, 9123, "/elgato/accessory-info")
+                    .or_else(|| http_get(&ip, 9123, "/elgato/lights"))
+                {
+                    if let Some(target) = elgato_from_http(http_body(&response), &ip) {
+                        found.push(target);
+                    }
+                }
+                if let Some(response) = http_get(&ip, 80, "/api/config") {
+                    if let Some(target) = hue_from_config(http_body(&response), &ip) {
+                        found.push(target);
+                    }
+                }
+            }
+            found
+        }));
+    }
+    handles
+        .into_iter()
+        .flat_map(|handle| handle.join().unwrap_or_default())
+        .collect()
 }
 
 fn govee_from_reply(bytes: &[u8], src: IpAddr) -> Option<NetworkLightTarget> {
@@ -707,13 +889,18 @@ fn send_probes(sock: &UdpSocket, iface: &LanIf, lifx: &[u8]) {
         GOVEE_SEARCH,
         SocketAddr::from((Ipv4Addr::new(239, 255, 255, 250), 4001)),
     );
+    let kasa = kasa_encrypt(r#"{"system":{"get_sysinfo":{}}}"#);
+    let _ = sock.send_to(&kasa, SocketAddr::from((Ipv4Addr::BROADCAST, 9999)));
     if let Some(broadcast) = iface.broadcast {
         let _ = sock.send_to(YEELIGHT_SEARCH, SocketAddr::from((broadcast, 1982)));
         let _ = sock.send_to(WIZ_SEARCH, SocketAddr::from((broadcast, 38899)));
         let _ = sock.send_to(lifx, SocketAddr::from((broadcast, 56700)));
+        let _ = sock.send_to(&kasa, SocketAddr::from((broadcast, 9999)));
+        let _ = sock.send_to(SSDP_SEARCH, SocketAddr::from((broadcast, 1900)));
     }
     for host in &iface.hosts {
         let _ = sock.send_to(YEELIGHT_SEARCH, SocketAddr::from((*host, 1982)));
+        let _ = sock.send_to(&kasa, SocketAddr::from((*host, 9999)));
     }
 }
 
@@ -772,6 +959,8 @@ fn drain_socket(
                             1,
                         ),
                     );
+                } else if let Some(target) = kasa_from_reply(bytes, src.ip()) {
+                    take_reply(found, seen, target);
                 }
             }
             Err(err) if err.kind() == ErrorKind::WouldBlock => break,
@@ -783,6 +972,8 @@ fn drain_socket(
 /// Active LAN discovery on each home-LAN interface. Yeelight is searched by
 /// multicast, subnet broadcast, and a unicast probe of the local /24, because
 /// a multicast search from the default adapter often misses the bulb.
+/// Elgato, Hue, and Kasa are included: Kasa answers a UDP query, and Elgato
+/// and Hue answer a short HTTP check on the local subnet.
 pub fn discover_lan_targets() -> Vec<NetworkLightTarget> {
     let mut found = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -822,6 +1013,23 @@ pub fn discover_lan_targets() -> Vec<NetworkLightTarget> {
         }
         thread::sleep(Duration::from_millis(30));
     }
+    let mut hosts = Vec::new();
+    for iface in &interfaces {
+        hosts.extend(iface.hosts.iter().copied());
+    }
+    hosts.sort();
+    hosts.dedup();
+    for target in probe_http_hosts(&hosts) {
+        take_reply(&mut found, &mut seen, target);
+    }
+    found.retain(|target| {
+        if target.protocol != NetworkLightProtocol::PhilipsHue {
+            return true;
+        }
+        http_get(&target.host, 80, "/api/config")
+            .and_then(|response| hue_from_config(http_body(&response), &target.host))
+            .is_some()
+    });
     found
 }
 
@@ -889,5 +1097,60 @@ mod tests {
         assert!(hosts.contains(&Ipv4Addr::new(192, 168, 0, 58)));
         assert!(!hosts.contains(&Ipv4Addr::new(192, 168, 0, 47)));
         assert!(prefix_hosts(Ipv4Addr::new(172, 20, 48, 1), 20).1.is_empty());
+    }
+
+    #[test]
+    fn kasa_discovery_round_trips_and_ignores_plugs() {
+        let query = r#"{"system":{"get_sysinfo":{}}}"#;
+        let encrypted = kasa_encrypt(query);
+        assert_eq!(kasa_decrypt(&encrypted).as_deref(), Some(query));
+        let bulb = kasa_encrypt(
+            r#"{"system":{"get_sysinfo":{"alias":"Desk lamp","model":"KL130","light_state":{"on_off":1}}}}"#,
+        );
+        let found = kasa_from_reply(&bulb, "192.168.0.40".parse().unwrap()).unwrap();
+        assert_eq!(found.protocol, NetworkLightProtocol::KasaSmart);
+        assert_eq!(found.name, "Desk lamp");
+        assert_eq!(found.id, "kasa-192-168-0-40");
+        let plug = kasa_encrypt(
+            r#"{"system":{"get_sysinfo":{"alias":"Plug","model":"HS100","relay_state":1}}}"#,
+        );
+        assert!(kasa_from_reply(&plug, "192.168.0.41".parse().unwrap()).is_none());
+    }
+
+    #[test]
+    fn hue_and_elgato_http_replies_become_lights() {
+        let hue = hue_from_config(
+            r#"{"name":"Hue Bridge","bridgeid":"001788FFFE123456"}"#,
+            "192.168.0.2",
+        )
+        .unwrap();
+        assert_eq!(hue.protocol, NetworkLightProtocol::PhilipsHue);
+        assert_eq!(hue.host, "192.168.0.2");
+        assert!(hue_from_config(r#"{"name":"router"}"#, "192.168.0.1").is_none());
+
+        let elgato = elgato_from_http(
+            r#"{"productName":"Elgato Key Light","numberOfLights":1,"lights":[{"on":1}]}"#,
+            "192.168.0.70",
+        )
+        .unwrap();
+        assert_eq!(elgato.protocol, NetworkLightProtocol::ElgatoLight);
+        assert_eq!(elgato.name, "Elgato Key Light (192.168.0.70)");
+        assert!(elgato_from_http(r#"{"ok":true}"#, "192.168.0.70").is_none());
+    }
+
+    #[test]
+    fn ssdp_reads_hue_and_elgato_replies() {
+        let hue = ssdp_from_reply(
+            "HTTP/1.1 200 OK\r\nSERVER: Linux/3.14 UPnP/1.0 IpBridge/1.26.0\r\nhue-bridgeid: 001788FFFE123456\r\n\r\n",
+            "192.168.0.2".parse().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(hue.protocol, NetworkLightProtocol::PhilipsHue);
+        let elgato = ssdp_from_reply(
+            "HTTP/1.1 200 OK\r\nSERVER: Elgato Key Light\r\n\r\n",
+            "192.168.0.70".parse().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(elgato.protocol, NetworkLightProtocol::ElgatoLight);
     }
 }

@@ -11,6 +11,7 @@ pub fn discover(
     devices: &mut Vec<Box<dyn RgbDevice>>,
 ) {
     let mut opened = HashSet::new();
+    crate::bragi::discover(api, yielded, claimed, devices);
     for info in api.device_list() {
         let (vid, pid) = (info.vendor_id(), info.product_id());
         let pair = format!("{vid:04x}:{pid:04x}");
@@ -92,11 +93,6 @@ pub fn discover(
                     Err(err) => eprintln!("Genesis Xenon 200 ({pair}): {err}"),
                 }
             }
-            continue;
-        }
-        if let Some(headset) = crate::bragi::Headset::open(api, info) {
-            claimed.push(pair);
-            devices.push(Box::new(headset));
             continue;
         }
         let Some(binding) = crate::registry::hid_binding(

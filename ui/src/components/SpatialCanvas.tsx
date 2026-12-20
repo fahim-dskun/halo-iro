@@ -479,6 +479,7 @@ export function SpatialCanvas(p:Props){
   const [opacity,setOpacity]=useState(()=>clamp(Number(localStorage.getItem('halo.field')??.62)));
   const [draft,setDraft]=useState<Channel>();
   const [hover,setHover]=useState<string>();
+  const [lockNote,setLockNote]=useState<string>();
   const [guides,setGuides]=useState<Partial<Point>>({});
   const gesture=useRef<Gesture>();
   const world=useRef<HTMLDivElement>(null);
@@ -487,6 +488,11 @@ export function SpatialCanvas(p:Props){
   useEffect(()=>{localStorage.setItem('halo.field',String(opacity));if(opacity)savedOpacity.current=opacity},[opacity]);
   useEffect(()=>{localStorage.setItem('halo.snap',String(snap))},[snap]);
   useEffect(()=>{localStorage.setItem('halo.canvasLock',String(canvasLocked))},[canvasLocked]);
+  useEffect(()=>{
+    if(!lockNote)return;
+    const timer=window.setTimeout(()=>setLockNote(undefined),4000);
+    return ()=>window.clearTimeout(timer);
+  },[lockNote]);
   function applyZoom(next:number,locked=canvasLocked){
     const z=clamp(next,locked?1:.25,3);
     setZoom(z);
@@ -519,7 +525,10 @@ export function SpatialCanvas(p:Props){
     const device=tabPanel.devices.find(d=>keyOf(d)===el?.dataset.key);
     if(device){
       panel.select(device);
-      if(device.locked)return;
+      if(device.locked){
+        setLockNote(label(device)+' is locked. Unlock it on the Devices card to move it.');
+        return;
+      }
     }else if(canvasLocked&&zoom<=1){
       return;
     }
@@ -745,7 +754,7 @@ export function SpatialCanvas(p:Props){
                 onKeyDown={e=>{if(e.key==='Enter')p.studio(d)}}>
                 {p.diagram(d,false,true)}
               </button>
-              {d.locked&&<span className="fixture-lock" aria-hidden title="Locked"><Lock size={10}/></span>}
+              {d.locked&&<span className="fixture-lock" title="Locked"><Lock size={10}/></span>}
               {active&&!d.locked&&<>
                 <button onKeyDown={e=>{
                   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();panel.save({...d,rotation_deg:clamp(rotation+(e.key==='ArrowLeft'?-15:15),-180,180)})}
@@ -762,6 +771,7 @@ export function SpatialCanvas(p:Props){
             top:'clamp(60px,calc('+percent(screenY)+(above?' - ':' + ')+shift+'cqw '+(above?'- 36px':'+ 13px')+'),100% - 90px)',
             transform:above?'translate(-50%,-100%)':'translateX(-50%)'}}>{label(named)}</span>}
         {!tabPanel.devices.length&&!strips.length&&<p className="empty-world">No devices in this tab yet - drag a component or switch tabs.</p>}
+        {lockNote&&<p className="canvas-lock-note" role="status">{lockNote}</p>}
         <div className="float-bar top">
           <button title="Zoom out" aria-label="Zoom out" disabled={canvasLocked&&zoom<=1} onClick={()=>applyZoom(zoom-.15)}><Minus/></button>
           <button title="Actual size (100%)" onClick={()=>{setZoom(1);setFocus(middle)}}>{Math.round(zoom*100)}%</button>

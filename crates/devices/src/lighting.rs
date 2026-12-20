@@ -844,7 +844,7 @@ impl Lighting {
         Ok(rig)
     }
 
-    pub fn apply(&mut self, config: HaloConfig) {
+    pub fn apply(&mut self, mut config: HaloConfig) {
         for ch in &self.channels {
             if !ch.mapping.hidden
                 && config
@@ -901,6 +901,7 @@ impl Lighting {
         }
         self.clear_hidden
             .retain(|key| config.mappings.get(key).is_some_and(|m| m.hidden));
+        relocate_stale_network_lights(&self.defaults, &mut self.channels, &mut config);
         if self.config.color_calibrations != config.color_calibrations {
             self.last.clear();
         }
@@ -1684,6 +1685,118 @@ fn smart_default_scale(cat: halo_core_types::DeviceCategory) -> f32 {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NetworkLightKind {
+    Bulb,
+    Panel,
+    Bar,
+    Strip,
+}
+
+fn is_network_channel(ch: &Channel) -> bool {
+    ch.mapping.device_id.starts_with("net-") || ch.bus == "NetworkWled"
+}
+
+fn network_light_kind(ch: &Channel) -> Option<NetworkLightKind> {
+    if !is_network_channel(ch) {
+        return None;
+    }
+    let text = format!(
+        "{} {} {} {}",
+        ch.mapping.device_id,
+        ch.hardware_label,
+        ch.mapping.auto_nickname,
+        ch.mapping.nickname.as_deref().unwrap_or("")
+    )
+    .to_ascii_lowercase();
+    Some(if text.contains("nanoleaf") {
+        NetworkLightKind::Panel
+    } else if text.contains("elgato") {
+        NetworkLightKind::Bar
+    } else if ch.mapping.led_count <= 1
+        || text.contains("yeelight")
+        || text.contains("wiz")
+        || text.contains("govee")
+        || text.contains("lifx")
+        || text.contains("hue")
+        || text.contains("kasa")
+        || text.contains("bulb")
+    {
+        NetworkLightKind::Bulb
+    } else {
+        NetworkLightKind::Strip
+    })
+}
+
+fn network_light_scale(kind: NetworkLightKind) -> f32 {
+    match kind {
+        NetworkLightKind::Bulb => 1.0,
+        NetworkLightKind::Panel => 1.15,
+        NetworkLightKind::Bar => 1.2,
+        NetworkLightKind::Strip => 1.35,
+    }
+}
+
+fn network_light_position(kind: NetworkLightKind, n: usize, hidden: bool) -> Point2D {
+    if hidden {
+        return Point2D { x: 0.50, y: 0.50 };
+    }
+    let n = n as f32;
+    match kind {
+        NetworkLightKind::Bulb => Point2D {
+            x: (0.18 + n * 0.16).min(0.82),
+            y: if n < 5.0 { 0.70 } else { 0.58 },
+        },
+        NetworkLightKind::Panel => Point2D {
+            x: (0.22 + n * 0.18).min(0.82),
+            y: 0.50,
+        },
+        NetworkLightKind::Bar => Point2D {
+            x: (0.20 + n * 0.20).min(0.82),
+            y: 0.60,
+        },
+        NetworkLightKind::Strip => Point2D {
+            x: (0.22 + n * 0.22).min(0.82),
+            y: 0.78,
+        },
+    }
+}
+
+/// A bulb saved by the old strip layout still sits on the ARGB row at strip
+/// scale. Move that leftover default onto the light's own spot. A position the
+/// user already changed stays put.
+fn relocate_stale_network_lights(
+    defaults: &[Channel],
+    channels: &mut [Channel],
+    config: &mut HaloConfig,
+) {
+    for ch in channels.iter_mut() {
+        let Some(kind) = network_light_kind(ch) else {
+            continue;
+        };
+        if kind == NetworkLightKind::Strip {
+            continue;
+        }
+        let on_old_strip_row =
+            (ch.mapping.position.y - 0.87).abs() < 0.02 && (ch.mapping.scale - 1.5).abs() < 0.05;
+        if !on_old_strip_row {
+            continue;
+        }
+        let Some(default) = defaults
+            .iter()
+            .find(|item| item.channel_id == ch.channel_id)
+        else {
+            continue;
+        };
+        ch.mapping.position = default.mapping.position;
+        ch.mapping.scale = default.mapping.scale;
+        if let Some(saved) = config.mappings.get_mut(&ch.channel_id) {
+            saved.position = ch.mapping.position;
+            saved.scale = ch.mapping.scale;
+        }
+    }
+}
+
 fn is_peripheral_category(cat: halo_core_types::DeviceCategory) -> bool {
     use halo_core_types::DeviceCategory as Cat;
     matches!(
@@ -1699,7 +1812,11 @@ fn apply_smart_default_layout(defaults: &mut [Channel]) {
     let mut casing_indices = Vec::new();
     let mut peripheral_indices = Vec::new();
     for (idx, ch) in defaults.iter_mut().enumerate() {
-        ch.mapping.scale = smart_default_scale(ch.mapping.category);
+        ch.mapping.scale = if let Some(kind) = network_light_kind(ch) {
+            network_light_scale(kind)
+        } else {
+            smart_default_scale(ch.mapping.category)
+        };
         if is_peripheral_category(ch.mapping.category) {
             peripheral_indices.push(idx);
         } else {
@@ -1713,8 +1830,38 @@ fn apply_smart_default_layout(defaults: &mut [Channel]) {
     let mut gpu_seen = 0usize;
     let mut mobo_seen = 0usize;
     let mut strip_seen = 0usize;
+    let mut bulb_seen = 0usize;
+    let mut panel_seen = 0usize;
+    let mut bar_seen = 0usize;
+    let mut light_strip_seen = 0usize;
     for &idx in &casing_indices {
         let ch = &mut defaults[idx];
+        if let Some(kind) = network_light_kind(ch) {
+            let n = match kind {
+                NetworkLightKind::Bulb => {
+                    let n = bulb_seen;
+                    bulb_seen += 1;
+                    n
+                }
+                NetworkLightKind::Panel => {
+                    let n = panel_seen;
+                    panel_seen += 1;
+                    n
+                }
+                NetworkLightKind::Bar => {
+                    let n = bar_seen;
+                    bar_seen += 1;
+                    n
+                }
+                NetworkLightKind::Strip => {
+                    let n = light_strip_seen;
+                    light_strip_seen += 1;
+                    n
+                }
+            };
+            ch.mapping.position = network_light_position(kind, n, ch.mapping.hidden);
+            continue;
+        }
         ch.mapping.position = match ch.mapping.category {
             Cat::CaseFans | Cat::AioCooler => {
                 let n = fans_seen;
@@ -2364,5 +2511,122 @@ mod tests {
         );
         rig.set_calibration_preview(None);
         rig.finish_quit();
+    }
+
+    fn layout_channel(id: &str, name: &str, bus: &str, category: Category, leds: usize) -> Channel {
+        Channel {
+            hardware_capable: true,
+            is_webhid_peripheral: false,
+            channel_id: format!("{id}::0"),
+            default_sync_mode: DeviceSyncMode::FullDynamic,
+            mapping: ChannelMapping {
+                sync_mode: None,
+                device_id: id.into(),
+                channel_index: 0,
+                nickname: None,
+                auto_nickname: name.into(),
+                category,
+                auto_classified: true,
+                hidden: false,
+                locked: false,
+                physical_positions: vec![],
+                template: halo_core_types::DeviceTemplate::LedStrip,
+                led_count: leds,
+                led_count_calibrated: false,
+                mirrored_copies: 1,
+                position: Point2D { x: 0.5, y: 0.5 },
+                scale: 1.0,
+                rotation_deg: 0.0,
+                enabled: true,
+            },
+            hardware_label: name.into(),
+            bus: bus.into(),
+            requires_pawnio: false,
+            needs_mapping: false,
+            max_led_count: 490,
+            resizable: leds > 1,
+            reported_led_count: Some(leds),
+        }
+    }
+
+    #[test]
+    fn network_bulbs_get_their_own_spot_off_the_argb_row() {
+        let mut channels = vec![
+            layout_channel(
+                "msi-header",
+                "MSI ARGB Header 4",
+                "USB HID",
+                Category::Other,
+                30,
+            ),
+            layout_channel(
+                "net-yeelight-1797551970561",
+                "yeelight bulb",
+                "NetworkWled",
+                Category::LedStrip,
+                30,
+            ),
+            layout_channel(
+                "net-nanoleaf-1",
+                "Nanoleaf",
+                "NetworkWled",
+                Category::LedStrip,
+                12,
+            ),
+            layout_channel(
+                "net-elgato-1",
+                "Elgato Key Light",
+                "NetworkWled",
+                Category::LedStrip,
+                1,
+            ),
+        ];
+        apply_smart_default_layout(&mut channels);
+        let header = &channels[0].mapping;
+        let bulb = &channels[1].mapping;
+        let panel = &channels[2].mapping;
+        let bar = &channels[3].mapping;
+        assert!((header.position.y - 0.87).abs() < 0.001);
+        assert!((header.scale - 1.2).abs() < 0.001);
+        assert!((bulb.position.y - 0.87).abs() > 0.05);
+        assert!((bulb.scale - 1.0).abs() < 0.001);
+        assert!(
+            (bulb.position.x - header.position.x).abs() > 0.04
+                || (bulb.position.y - header.position.y).abs() > 0.04
+        );
+        assert!((panel.scale - 1.15).abs() < 0.001);
+        assert!((bar.scale - 1.2).abs() < 0.001);
+        assert!(bulb.position.y < 0.84 && panel.position.y < 0.84 && bar.position.y < 0.84);
+    }
+
+    #[test]
+    fn a_bulb_left_on_the_old_strip_slot_moves_to_its_own_spot() {
+        let defaults = {
+            let mut channels = vec![layout_channel(
+                "net-yeelight-1797551970561",
+                "yeelight bulb",
+                "NetworkWled",
+                Category::LedStrip,
+                30,
+            )];
+            apply_smart_default_layout(&mut channels);
+            channels
+        };
+        let mut channels = defaults.clone();
+        channels[0].mapping.position = Point2D { x: 0.84, y: 0.87 };
+        channels[0].mapping.scale = 1.5;
+        let mut config = HaloConfig::default();
+        config
+            .mappings
+            .insert(channels[0].channel_id.clone(), channels[0].mapping.clone());
+        relocate_stale_network_lights(&defaults, &mut channels, &mut config);
+        assert_eq!(channels[0].mapping.position, defaults[0].mapping.position);
+        assert_eq!(channels[0].mapping.scale, defaults[0].mapping.scale);
+
+        channels[0].mapping.position = Point2D { x: 0.40, y: 0.40 };
+        channels[0].mapping.scale = 1.1;
+        relocate_stale_network_lights(&defaults, &mut channels, &mut config);
+        assert_eq!(channels[0].mapping.position, Point2D { x: 0.40, y: 0.40 });
+        assert!((channels[0].mapping.scale - 1.1).abs() < 0.001);
     }
 }

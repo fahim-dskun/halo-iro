@@ -8,6 +8,10 @@ Run `cargo run -p halo-iro-discovery` to collect USB identifiers, interfaces and
 
 Use interface 1 (usage page 0x0001, usage 0x0000, no report ID) of 3837:3026 or 3837:300D. Reports are 64 bytes framed as `[0x55, cmd, 0, sum, len, offset_lo, offset_hi, 0, data...]`, following the "GLW" protocol of MCHOSE's M HUB web driver. Live colors use the volatile music command 0xDD, which the firmware shows only while the active profile's effect is Custom. The driver saves that profile's lighting settings on open, switches it to Custom and writes the original settings back on drop. The Ace 68 has 72 lights (68 keys plus four spacebar segments). The Mix 87-III has 88 lights from M HUB's Mix 87 III key table, including the RT indicator. Ace 68 Turbo and Mix 87-III discovery always run.
 
+### Corsair HS80 RGB Wireless
+
+Use interface 3, usage page 0xff42, usage 1. The USB cable is 1b1c:0a69 and is addressed as target 0x08. The receiver is 1b1c:0a6b and reaches the paired headset as target 0x09. Reports are 64 bytes and start with output id 0x02. Replies start with 0x01, then the channel, the echoed command and a status of 0. Lighting needs software render mode `01 03 00 02`, an open lighting handle `0D 00 01`, then a planar RGB write for the ear cups. Closing the device returns render mode to the headset firmware. Firmware 5.8.48 acknowledges a color while the microphone is muted and shows it after the arm comes down. Discovery runs only while experimental devices are on.
+
 ## ARGB headers
 
 For ITE 0x5711 use interface 1 and the FF89:00CC collection. Leave FF89:0010 alone and reserve 0059:0001 for LampArray. A passive hub cannot tell the controller how many fans are connected. Its signal repeats across ports. A length limit or a configured buffer size does not establish the physical LED count.

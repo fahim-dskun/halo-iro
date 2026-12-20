@@ -425,6 +425,22 @@
 .float-bar button:hover, .float-bar.open-studio:hover, .float-bar button[aria-pressed=true] { background: rgba(255, 255, 255, 0.16); }
 
 .fixture.locked, .fixture.locked .fixture-body { cursor: pointer; }
+.canvas-lock-note {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  z-index: 6;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #1C1E24;
+  color: #E5E7ED;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
+  font-size: 0.82rem;
+  text-align: center;
+}
 .fixture-lock {
   position: absolute;
   top: -7px;

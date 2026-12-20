@@ -7,6 +7,10 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 ### Changed
 
 - MCHOSE Ace 68 Turbo 16K is no longer experimental. It is discovered even when experimental devices are off.
+- Network bulbs, Nanoleaf panels, and Elgato bars get their own canvas spots and scales. A bulb left on the old strip-row default moves off the ARGB headers.
+- Dragging a locked device on the canvas says that the device is locked.
+- Scan finds Elgato, Philips Hue, and TP-Link Kasa lights. Hue and Nanoleaf still ask for a pairing token before they can be added.
+- Corsair HS80 RGB Wireless lights up over the USB cable and the wireless receiver when experimental devices are on. The microphone arm has to be down for the ear-cup color to show.
 
 ## 1.1.7 (beta)
 

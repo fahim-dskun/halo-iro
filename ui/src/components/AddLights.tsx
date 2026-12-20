@@ -25,6 +25,10 @@ function sameLight(a: NetworkLightTarget, b: NetworkLightTarget) {
   return a.protocol === b.protocol && a.host === b.host;
 }
 
+function needsToken(protocol: NetworkLightProtocol) {
+  return protocol === 'philips_hue' || protocol === 'nanoleaf';
+}
+
 export function AddLights({
   desktop,
   busy,
@@ -49,6 +53,9 @@ export function AddLights({
   const dialog = useRef<HTMLDialogElement>(null);
   const [host, setHost] = useState('');
   const [protocol, setProtocol] = useState<NetworkLightProtocol>('yeelight');
+  const [token, setToken] = useState('');
+  const [pendingToken, setPendingToken] = useState<NetworkLightTarget | null>(null);
+  const [foundToken, setFoundToken] = useState('');
   const pending = found.filter((light) => {
     const existing = saved.find((item) => sameLight(item, light));
     return !existing || !existing.enabled;
@@ -60,11 +67,22 @@ export function AddLights({
     if (desktop) onScan();
   }
 
+  function addLight(light: NetworkLightTarget, auth: string) {
+    if (needsToken(light.protocol) && !auth.trim()) {
+      setPendingToken(light);
+      setFoundToken('');
+      return;
+    }
+    onAdd({ ...light, token: needsToken(light.protocol) ? auth.trim() : light.token ?? null, enabled: true });
+    setPendingToken(null);
+    setFoundToken('');
+  }
+
   function addManual() {
     const ip = host.trim();
     if (!ip) return;
     const spec = protocols.find((item) => item.id === protocol);
-    onAdd({
+    addLight({
       id: `${protocol}-${ip.replace(/\./g, '-')}`,
       name: `${spec?.label ?? 'Light'} (${ip})`,
       protocol,
@@ -73,8 +91,9 @@ export function AddLights({
       universe: 1,
       token: null,
       enabled: true,
-    });
+    }, token);
     setHost('');
+    setToken('');
   }
 
   return (
@@ -103,19 +122,39 @@ export function AddLights({
             <div key={`${light.protocol}-${light.host}`} className="add-light-row">
               <span>
                 <strong>{light.name}</strong>
-                <small>{protocolLabel(light.protocol)} · {light.host}</small>
+                <small>{protocolLabel(light.protocol)} · {light.host}{needsToken(light.protocol) ? ' · needs a pairing token' : ''}</small>
               </span>
               <button
                 type="button"
                 className="hi-action hi-primary"
                 disabled={busy}
-                onClick={() => (existing ? onEnable(existing) : onAdd(light))}
+                onClick={() => (existing ? onEnable(existing) : addLight(light, foundToken))}
               >
                 {existing ? 'Turn on' : 'Add'}
               </button>
             </div>
           );
         })}
+        {pendingToken && (
+          <form
+            className="add-light-manual"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addLight(pendingToken, foundToken);
+            }}
+          >
+            <input
+              type="text"
+              placeholder={pendingToken.protocol === 'philips_hue' ? 'Hue bridge token' : 'Nanoleaf token'}
+              value={foundToken}
+              onChange={(e) => setFoundToken(e.target.value)}
+              aria-label="Pairing token"
+            />
+            <button type="submit" className="hi-action hi-primary" disabled={busy || !foundToken.trim()}>
+              Add {pendingToken.name}
+            </button>
+          </form>
+        )}
         {offline.map((light) => (
           <div key={light.id} className="add-light-row">
             <span>
@@ -150,7 +189,16 @@ export function AddLights({
               <option key={item.id} value={item.id}>{item.label}</option>
             ))}
           </select>
-          <button type="submit" className="hi-action hi-primary" disabled={busy || !host.trim()}>
+          {needsToken(protocol) && (
+            <input
+              type="text"
+              placeholder={protocol === 'philips_hue' ? 'Hue bridge token' : 'Nanoleaf token'}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              aria-label="Pairing token"
+            />
+          )}
+          <button type="submit" className="hi-action hi-primary" disabled={busy || !host.trim() || (needsToken(protocol) && !token.trim())}>
             Add
           </button>
         </form>

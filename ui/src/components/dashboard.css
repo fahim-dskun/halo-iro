@@ -272,6 +272,7 @@
 .add-light-row span { display: grid; min-width: 0; }
 .add-light-row small { color: var(--muted); font-size: 0.75rem; }
 .add-light-manual { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem) auto; gap: 8px; }
+.add-light-manual input[aria-label="Pairing token"] { grid-column: 1 / -1; }
 @media (max-width: 520px) {
   .add-light-manual { grid-template-columns: 1fr; }
 }

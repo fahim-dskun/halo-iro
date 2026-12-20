@@ -54,7 +54,7 @@ If a strip looks pink when the rest of your setup looks white, select that strip
 ## Room lights and networking
 
 - **Bluetooth** scans for compatible Lotus Lantern, DuoCo and HappyLighting strips. Close the phone app if a strip is busy. Blink to identify it, test the protocol and check the color order. Group strips, set a daily schedule or sync them with the PC. Hide keeps your settings. Remove forgets the strip and its group memberships.
-- **Network lighting** supports WLED DRGB and WARLS, DDP, sACN/E1.31 and selected LAN devices from LIFX, WiZ, Govee, Yeelight, Elgato, Nanoleaf, Philips Hue and TP-Link Kasa. Some controllers require local control to be enabled or a pairing token.
+- **Network lighting** supports WLED DRGB and WARLS, DDP, sACN/E1.31 and selected LAN devices from LIFX, WiZ, Govee, Yeelight, Elgato, Nanoleaf, Philips Hue and TP-Link Kasa. Scan looks for those lights on the local network. Hue and Nanoleaf still need a pairing token.
 - The optional **local lighting SDK server** listens on `127.0.0.1:6742` for compatible apps on this PC. It's off by default.
 
 ## Hardware
@@ -70,7 +70,7 @@ At startup, **Smart Conflict Guard** checks for other RGB apps and Windows Dynam
 | Motherboards, ARGB headers, fans, coolers and strips | The controller determines which zones you can address. Passive splitters mirror the signal. |
 | Graphics cards | Drivers cover selected NVIDIA and AMD boards, including partner designs from MSI, ASUS, Gigabyte, EVGA, Zotac, Palit and PNY. Support depends on the lighting controller and board revision. |
 | DDR4 and DDR5 memory | Supported modules use [PawnIO](https://github.com/namazso/PawnIO). RAM access is optional and requires administrator rights. You can enable it later in Settings. |
-| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, the MCHOSE Mix 87-III, and the MCHOSE Ace 68 Turbo 16K. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
+| Keyboards, mice and other USB devices | Includes selected HID peripherals, compatible QMK/VIA keyboards, Windows Dynamic Lighting devices and per-key boards such as the DrunkDeer A75, Roccat and Turtle Beach Vulcan keyboards, the MCHOSE Mix 87-III, and the MCHOSE Ace 68 Turbo 16K. The Corsair HS80 RGB Wireless lights over the USB cable or the receiver while experimental devices are on. Generic VIA boards start in Static Only. If the keys stay dark, try the backlight toggle. |
 
 The [device gap list](docs/device-gaps.md) shows the USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 

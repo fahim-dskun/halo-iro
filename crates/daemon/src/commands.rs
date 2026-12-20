@@ -1017,10 +1017,16 @@ fn get_hid_devices() -> Result<Vec<DiscoveredHidInterface>, String> {
             h.known_lighting_family = None;
             continue;
         }
-        if (h.vendor_id, h.product_id) == (0x1b1c, 0x0a6b)
+        if h.vendor_id == 0x1b1c
+            && matches!(h.product_id, 0x0a69 | 0x0a6b)
+            && h.usage == 1
             && halo_devices::bragi::candidate(h.interface_number, h.usage_page)
         {
-            h.known_lighting_family = Some("Corsair wireless headset receiver".into());
+            h.known_lighting_family = Some(if h.product_id == 0x0a69 {
+                "Corsair HS80 RGB Wireless".into()
+            } else {
+                "Corsair HS80 wireless receiver".into()
+            });
             continue;
         }
         if let Some(name) = halo_devices::registry::hid(
