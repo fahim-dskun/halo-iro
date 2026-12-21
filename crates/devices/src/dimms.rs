@@ -89,6 +89,16 @@ fn crc(data: &[u8]) -> u8 {
         )
     })
 }
+/// LED count, RGB per LED, then the CRC of everything before it.
+fn corsair_packet(n: usize, reverse: bool, colors: &[Color]) -> Vec<u8> {
+    let mut buf = vec![n as u8];
+    for i in 0..n {
+        let c = colors[if reverse { n - 1 - i } else { i }];
+        buf.extend([c.r, c.g, c.b])
+    }
+    buf.push(crc(&buf));
+    buf
+}
 fn corsair_info(data: &[u8; 32], check: u8) -> Option<Kind> {
     if data[..2] != [0x1c, 0x1b] || crc(data) != check || data[28] < 4 {
         return None;
@@ -213,12 +223,19 @@ fn stream(t: &Transaction, kind: Kind, colors: &[Color], initialize: bool) -> Re
             }
         }
         Kind::Corsair(n, reverse) => {
-            let mut buf = vec![n as u8];
-            for i in 0..n {
-                let c = colors[if reverse { n - 1 - i } else { i }];
-                buf.extend([c.r, c.g, c.b])
+            let buf = corsair_packet(n, reverse, colors);
+            // Same order as OpenRGB: block writes first. The word scheme below is
+            // only for buses that cannot do block writes.
+            let (first, rest) = buf.split_at(buf.len().min(32));
+            if t.bus
+                .corsair_write_block(&t.guard, t.addr, 0x31, first)
+                .is_ok()
+            {
+                if !rest.is_empty() {
+                    t.bus.corsair_write_block(&t.guard, t.addr, 0x32, rest)?;
+                }
+                return Ok(());
             }
-            buf.push(crc(&buf));
             // Word transport packs the middle byte in the low nibbles of two commands.
             for (idx, chunk) in buf.chunks(5).enumerate() {
                 let mut p = [0; 5];
@@ -414,6 +431,17 @@ pub fn discover(bus: &Arc<Controller>, log: &mut Vec<String>) -> Vec<Box<dyn Rgb
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn corsair_packet_sizes_match_the_block_registers() {
+        let colors: Vec<Color> = (0..12).map(|i| Color::new(i, 100, 200)).collect();
+        let vengeance = corsair_packet(10, false, &colors);
+        assert_eq!(vengeance.len(), 32);
+        assert_eq!(vengeance[..4], [10, 0, 100, 200]);
+        assert_eq!(vengeance[31], crc(&vengeance[..31]));
+        let dominator = corsair_packet(12, true, &colors);
+        assert_eq!(dominator.len(), 38);
+        assert_eq!(dominator[..4], [12, 11, 100, 200]);
+    }
     #[test]
     fn corsair_identity_requires_live_protocol_and_crc() {
         assert_eq!(crc(b"123456789"), 0xf4);
