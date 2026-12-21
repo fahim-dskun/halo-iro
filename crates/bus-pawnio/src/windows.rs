@@ -472,6 +472,26 @@ impl Controller {
             &mut [],
         )
     }
+    /// Corsair DRAM color buffer block write (`0x31` for the first 32 bytes, `0x32` for the rest).
+    pub fn corsair_write_block(
+        &self,
+        _guard: &BusGuard,
+        addr: u8,
+        cmd: u8,
+        data: &[u8],
+    ) -> Result<(), PawnIoError> {
+        if !matches!((addr, cmd), (0x18..=0x1f | 0x58..=0x5f, 0x31 | 0x32))
+            || data.is_empty()
+            || data.len() > 32
+        {
+            return Err(io("Invalid Corsair DRAM block write"));
+        }
+        self.call(
+            "ioctl_smbus_xfer",
+            &block_write_args(addr, cmd, data),
+            &mut [],
+        )
+    }
     /// Read-only SMBus byte probe (`I2C_SMBUS_BYTE`) for HyperX DRAM (`0x27`) or Patriot Viper (`0x77`).
     pub fn dimm_probe_byte(&self, _guard: &BusGuard, addr: u8) -> Result<u8, PawnIoError> {
         if !matches!(addr, 0x27 | 0x77) {
@@ -531,13 +551,7 @@ impl Controller {
             &[addr.into(), 1, cmd.into(), 5],
             &mut out,
         )?;
-        let len = (out[0] as usize).min(32);
-        let mut bytes = Vec::with_capacity(len);
-        for word in &out[1..] {
-            bytes.extend_from_slice(&word.to_le_bytes());
-        }
-        bytes.truncate(len);
-        Ok(bytes)
+        Ok(block_read_data(&out))
     }
     /// Write SMBus block to DMI-verified ASRock Polychrome controller (`0x6A`, regs `0x30..=0x35`).
     pub fn asrock_write_block(
@@ -550,13 +564,11 @@ impl Controller {
         if addr != 0x6a || !(0x30..=0x35).contains(&cmd) || data.is_empty() || data.len() > 32 {
             return Err(io("Invalid ASRock SMBus block write"));
         }
-        let mut args = vec![addr.into(), 0u64, cmd.into(), 5u64, data.len() as u64];
-        for chunk in data.chunks(8) {
-            let mut word = [0u8; 8];
-            word[..chunk.len()].copy_from_slice(chunk);
-            args.push(u64::from_le_bytes(word));
-        }
-        self.call("ioctl_smbus_xfer", &args, &mut [])
+        self.call(
+            "ioctl_smbus_xfer",
+            &block_write_args(addr, cmd, data),
+            &mut [],
+        )
     }
     /// Write up to 32-byte SMBus block data to Gigabyte RGB Fusion 2 DRAM (`0x67`, cmd `0x20`).
     pub fn dimm_write_fusion2_block(
@@ -569,14 +581,11 @@ impl Controller {
         if addr != 0x67 || cmd != 0x20 || data.is_empty() || data.len() > 32 {
             return Err(io("Invalid Fusion2 DRAM block transfer"));
         }
-        // I2C_SMBUS_BLOCK_DATA = 5 in PawnIO ioctl_smbus_xfer expects length + payload words.
-        let mut args = vec![addr.into(), 0u64, cmd.into(), 5u64, data.len() as u64];
-        for chunk in data.chunks(8) {
-            let mut word = [0u8; 8];
-            word[..chunk.len()].copy_from_slice(chunk);
-            args.push(u64::from_le_bytes(word));
-        }
-        self.call("ioctl_smbus_xfer", &args, &mut [])
+        self.call(
+            "ioctl_smbus_xfer",
+            &block_write_args(addr, cmd, data),
+            &mut [],
+        )
     }
     /// Read-only RAM catalog probes. No selector writes, address assignment,
     /// PMIC access or SPD hub transactions. Guard is mandatory at the API boundary.
@@ -643,6 +652,26 @@ impl Controller {
             &mut [],
         )
     }
+}
+
+/// Arguments for an SMBus block write. The modules require all nine cells, and the
+/// length byte is packed directly against the data.
+fn block_write_args(addr: u8, cmd: u8, data: &[u8]) -> [u64; 9] {
+    let mut bytes = [0u8; 40];
+    bytes[0] = data.len() as u8;
+    bytes[1..=data.len()].copy_from_slice(data);
+    let mut args = [addr.into(), 0, cmd.into(), 5, 0, 0, 0, 0, 0];
+    for (arg, word) in args[4..].iter_mut().zip(bytes.chunks(8)) {
+        *arg = u64::from_le_bytes(word.try_into().expect("8-byte chunk"));
+    }
+    args
+}
+
+/// Unpacks a block read: one length byte, then the data.
+fn block_read_data(out: &[u64; 5]) -> Vec<u8> {
+    let bytes: Vec<u8> = out.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let len = usize::from(bytes[0]).min(32);
+    bytes[1..=len].to_vec()
 }
 
 /// Downloads one release asset by URL into memory.
@@ -739,4 +768,19 @@ pub(super) fn fetch_signed_modules() -> Result<(), PawnIoError> {
     }
     println!("Saved {} into {}", saved.join(", "), dir.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn block_length_is_packed_against_the_data() {
+        let data: Vec<u8> = (1..=32).collect();
+        let args = block_write_args(0x19, 0x31, &data);
+        assert_eq!(args[..4], [0x19, 0, 0x31, 5]);
+        assert_eq!(args[4].to_le_bytes(), [32, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(args[8].to_le_bytes(), [32, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(block_read_data(args[4..].try_into().unwrap()), data);
+        assert_eq!(block_write_args(0x6a, 0x30, &[0x11])[4], 0x1101);
+    }
 }

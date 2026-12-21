@@ -2,6 +2,13 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## Unreleased
+
+### Fixed
+
+- Corsair Vengeance and Dominator RAM get their colors as SMBus block writes, the way OpenRGB sends them. Before, halo-iro only used the fallback word writes, so detected sticks could stay on their old color.
+- SMBus block transfers for Gigabyte AORUS RAM and ASRock Polychrome boards are packed the way the PawnIO modules expect.
+
 ## 1.1.11 (beta)
 
 ### Fixed
