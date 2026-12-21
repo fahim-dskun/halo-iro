@@ -10,6 +10,9 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 
 ### Fixed
 
+- Lian Li Uni Hub and Strimer L Connect, SteelSeries devices other than the Rival 3, Corsair Commander Core, Cooler Master ARGB and the two legacy Wooting keyboards go to the extended engine. halo-iro's own drivers sent them the wrong packets and kept the engine from controlling them.
+- Still colors stay on for Corsair Lighting Node and Commander Pro, the LG 27GN950-B, WLED, DDP and E1.31. halo-iro repeats the last frame before these return to their own lighting.
+- Yeelight, Philips Hue, Nanoleaf, Elgato and TP-Link Kasa lights no longer lose a color sent within 80 ms of the previous one.
 - Corsair Vengeance and Dominator RAM get their colors as SMBus block writes, the way OpenRGB sends them. Before, halo-iro only used the fallback word writes, so detected sticks could stay on their old color.
 - SMBus block transfers for Gigabyte AORUS RAM and ASRock Polychrome boards are packed the way the PawnIO modules expect.
 

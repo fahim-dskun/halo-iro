@@ -119,12 +119,6 @@ enum Protocol {
         channels: usize,
     },
     SteelSeries,
-    SteelSeriesZone {
-        report: [u8; 65],
-    },
-    WootingV3 {
-        led_count: usize,
-    },
     Logitech {
         feat: u8,
         func: u8,
@@ -155,12 +149,7 @@ fn candidate(vid: u16, pid: u16, iface: i32, page: u16, usage: u16) -> bool {
     if let Some(binding) = crate::registry::hid_binding(vid, pid, iface, page, usage) {
         if matches!(
             (vid, binding.6),
-            (0x1532, "DetectRazerControllers")
-                | (0x046d, "DetectLogitechWired")
-                | (0x31e3 | 0x03eb, "DetectWootingControllers")
-        ) || matches!(
-            (vid, binding.6),
-            (0x1038, name) if name.starts_with("DetectSteelSeries")
+            (0x1532, "DetectRazerControllers") | (0x046d, "DetectLogitechWired")
         ) {
             return true;
         }
@@ -227,21 +216,15 @@ fn open(api: &HidApi, d: &DeviceInfo) -> Result<Device, DeviceError> {
             }
         }
         0x1038 => {
-            if i.product_id() == 0x184c {
-                output(&h, &[0, 0x10, 0])?;
-                let mut r = [0; 64];
-                if h.read_timeout(&mut r, 120).map_err(error)? != 2
-                    || matches!(&r[..2], [0, 0] | [255, 255])
-                {
-                    return Err(error("Invalid Rival 3 firmware"));
-                }
-                (Protocol::SteelSeries, None)
-            } else {
-                // SteelSeries Apex / Aerox / QCK 0x21 direct frame support
-                (Protocol::SteelSeriesZone { report: [0u8; 65] }, None)
+            output(&h, &[0, 0x10, 0])?;
+            let mut r = [0; 64];
+            if h.read_timeout(&mut r, 120).map_err(error)? != 2
+                || matches!(&r[..2], [0, 0] | [255, 255])
+            {
+                return Err(error("Invalid Rival 3 firmware"));
             }
+            (Protocol::SteelSeries, None)
         }
-        0x31e3 | 0x03eb => (Protocol::WootingV3 { led_count: 120 }, None),
         0x054c => {
             let bluetooth = d.interface_number() == -1;
             if matches!(i.product_id(), 0x0ce6 | 0x0df2) {
@@ -256,19 +239,15 @@ fn open(api: &HidApi, d: &DeviceInfo) -> Result<Device, DeviceError> {
         }
     };
     let count = match &protocol {
-        Protocol::Razer
-        | Protocol::SteelSeriesZone { .. }
-        | Protocol::SonyDualSense { .. }
-        | Protocol::SonyDs4 { .. } => 1,
+        Protocol::Razer | Protocol::SonyDualSense { .. } | Protocol::SonyDs4 { .. } => 1,
         Protocol::RazerMatrix { .. } => 24,
         Protocol::RazerArgb { .. } => 15,
         Protocol::SteelSeries => 4,
-        Protocol::WootingV3 { led_count } => *led_count,
         Protocol::Logitech { zones, .. } => zones.len(),
     };
     let name = d.product_string().unwrap_or("RGB peripheral").to_string();
     let default_mode = match &protocol {
-        Protocol::RazerArgb { .. } | Protocol::RazerMatrix { .. } | Protocol::WootingV3 { .. } => {
+        Protocol::RazerArgb { .. } | Protocol::RazerMatrix { .. } => {
             halo_core_types::DeviceSyncMode::FullDynamic
         }
         _ => halo_core_types::DeviceSyncMode::StaticOnly,
@@ -309,9 +288,6 @@ impl RgbDevice for Device {
         use halo_core_types::DeviceCategory as Category;
         if matches!(&self.protocol, Protocol::RazerArgb { .. }) {
             return Some(Category::LedStrip);
-        }
-        if matches!(&self.protocol, Protocol::WootingV3 { .. }) {
-            return Some(Category::Keyboard);
         }
         let name = self.descriptor.model.to_ascii_lowercase();
         if [
@@ -395,24 +371,6 @@ impl RgbDevice for Device {
                 for (i, &c) in leds.iter().enumerate() {
                     output(h, &rival(1 + i as u8, c))?;
                 }
-            }
-            Protocol::SteelSeriesZone { report, .. } => {
-                let c = leds[0];
-                report.fill(0);
-                report[1..6].copy_from_slice(&[0x21, 0xff, c.r, c.g, c.b]);
-                h.send_feature_report(report).map_err(error)?;
-            }
-            Protocol::WootingV3 { .. } => {
-                let mut pkt = vec![0u8; 2046];
-                pkt[0..4].copy_from_slice(&[4, 0xd1, 0xda, 0x0b]);
-                for (idx, c) in leds.iter().take(120).enumerate() {
-                    let c16: u16 = (u16::from(c.r & 0xf8) << 8)
-                        | (u16::from(c.g & 0xfc) << 3)
-                        | (u16::from(c.b & 0xf8) >> 3);
-                    let off = 4 + idx * 2;
-                    pkt[off..off + 2].copy_from_slice(&c16.to_le_bytes());
-                }
-                output(h, &pkt)?;
             }
             Protocol::Logitech { feat, func, zones } => {
                 for ((z, e), c) in zones.iter().zip(leds) {
@@ -610,6 +568,25 @@ mod tests {
         assert!(!candidate(0x1532, 0xbf, 1, 1, 0));
         assert!(!candidate(0x046d, 0xffff, 1, 0xff00, 2));
         assert!(!candidate(0x1038, 0x184c, 0, 1, 2));
+        assert!(candidate(0x1038, 0x184c, 3, 0xffc0, 1));
+        // Every other SteelSeries model and the legacy Wootings belong to the extended engine.
+        for row in crate::generated_ids::HID.iter().filter(|r| {
+            r.6 == "DetectWootingControllers"
+                || (r.6.starts_with("DetectSteelSeries") && r.1 != 0x184c)
+        }) {
+            let any = |v: i32, d: i32| if v < 0 { d } else { v };
+            assert!(
+                !candidate(
+                    row.0 as u16,
+                    row.1 as u16,
+                    any(row.2, 0),
+                    any(row.4, 0xff00) as u16,
+                    any(row.5, 1) as u16
+                ),
+                "{}",
+                row.7
+            );
+        }
         assert!(candidate(0x054c, 0x0ce6, 0, 1, 5));
         assert_eq!(crc32_ieee(b"123456789"), 0xcbf4_3926);
     }

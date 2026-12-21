@@ -288,6 +288,40 @@ fn build_http_put(host: &str, path: &str, body: &str) -> Vec<u8> {
 }
 
 impl RgbDevice for NetworkLight {
+    /// WLED returns to its own effect about two seconds after the last realtime packet, and
+    /// sACN receivers treat 2.5 seconds of silence as a lost source.
+    fn refresh_interval(&self) -> Option<Duration> {
+        matches!(
+            self.target.protocol,
+            NetworkLightProtocol::WledDrgb
+                | NetworkLightProtocol::WledWarls
+                | NetworkLightProtocol::Ddp
+                | NetworkLightProtocol::E131Sacn
+        )
+        .then_some(Duration::from_secs(1))
+    }
+
+    fn refresh(&mut self) -> Result<(), DeviceError> {
+        let Some(leds) = self.last.take() else {
+            return Ok(());
+        };
+        let result = self.write_channel(0, &leds);
+        self.last = Some(leds);
+        result
+    }
+
+    /// Defers a color that arrives too soon, so the worker retries it instead of losing it.
+    fn try_write_channel(&mut self, channel: usize, leds: &[Color]) -> Result<bool, DeviceError> {
+        if let Transport::Tcp(gate) = &self.transport {
+            let next = *gate.lock().unwrap_or_else(|e| e.into_inner());
+            if self.last.as_deref() != Some(leds) && next.is_some_and(|t| Instant::now() < t) {
+                return Ok(false);
+            }
+        }
+        self.write_channel(channel, leds)?;
+        Ok(true)
+    }
+
     fn descriptor(&self) -> &DeviceDescriptor {
         &self.descriptor
     }
@@ -380,11 +414,10 @@ impl RgbDevice for NetworkLight {
                 let mut next_allowed = gate
                     .lock()
                     .map_err(|_| DeviceError::Io("Network light mutex poisoned".into()))?;
-                let now = Instant::now();
-                if next_allowed.is_some_and(|t| now < t) {
-                    return Ok(());
+                if let Some(next) = *next_allowed {
+                    thread::sleep(next.saturating_duration_since(Instant::now()));
                 }
-                *next_allowed = Some(now + Duration::from_millis(80));
+                *next_allowed = Some(Instant::now() + Duration::from_millis(80));
                 let mut stream = TcpStream::connect_timeout(&self.addr, Duration::from_millis(250))
                     .map_err(|e| DeviceError::TransientIo(e.to_string()))?;
                 let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
@@ -1036,6 +1069,75 @@ pub fn discover_lan_targets() -> Vec<NetworkLightTarget> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn target_for(protocol: NetworkLightProtocol) -> NetworkLightTarget {
+        serde_json::from_value(serde_json::json!({
+            "id": "t", "name": "t", "host": "127.0.0.1",
+            "protocol": protocol, "led_count": 1, "enabled": true
+        }))
+        .unwrap()
+    }
+
+    fn light(
+        protocol: NetworkLightProtocol,
+        addr: SocketAddr,
+        transport: Transport,
+    ) -> NetworkLight {
+        let config = HaloConfig {
+            network_devices: vec![target_for(protocol)],
+            ..Default::default()
+        };
+        NetworkLight {
+            target: target_for(protocol),
+            addr,
+            transport,
+            sequence: 0,
+            last: None,
+            descriptor: discover(&config)[0].descriptor().clone(),
+        }
+    }
+
+    #[test]
+    fn refresh_repeats_a_still_wled_color() {
+        let wled = UdpSocket::bind("127.0.0.1:0").unwrap();
+        wled.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut light = light(
+            NetworkLightProtocol::WledDrgb,
+            wled.local_addr().unwrap(),
+            Transport::Udp(Mutex::new(sock)),
+        );
+        light.refresh().unwrap();
+        let red = [Color::new(255, 0, 0)];
+        light.write_channel(0, &red).unwrap();
+        light.refresh().unwrap();
+        light.refresh().unwrap();
+        for _ in 0..3 {
+            let mut buf = [0; 16];
+            let n = wled.recv(&mut buf).unwrap();
+            assert_eq!(buf[..n], [2, 2, 255, 0, 0]);
+        }
+        assert!(light.refresh_interval().unwrap() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_color_sent_too_soon_is_deferred_not_lost() {
+        let bulb = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut light = light(
+            NetworkLightProtocol::Yeelight,
+            bulb.local_addr().unwrap(),
+            Transport::Tcp(Mutex::new(None)),
+        );
+        assert!(light.refresh_interval().is_none());
+        let (red, blue) = ([Color::new(255, 0, 0)], [Color::new(0, 0, 255)]);
+        assert!(light.try_write_channel(0, &red).unwrap());
+        *match &light.transport {
+            Transport::Tcp(gate) => gate.lock().unwrap(),
+            Transport::Udp(_) => unreachable!(),
+        } = Some(Instant::now() + Duration::from_secs(60));
+        assert!(!light.try_write_channel(0, &blue).unwrap());
+        assert!(light.try_write_channel(0, &red).unwrap());
+    }
 
     #[test]
     fn builds_valid_wled_ddp_and_e131_frames() {

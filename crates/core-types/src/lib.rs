@@ -599,6 +599,15 @@ pub trait RgbDevice: Send + Sync {
         }
         Ok(())
     }
+    /// Set when the controller drops back to its own lighting after a quiet spell.
+    /// The device worker then calls [`RgbDevice::refresh`] after this much silence.
+    fn refresh_interval(&self) -> Option<std::time::Duration> {
+        None
+    }
+    /// Repeats enough of the last frame to keep a still color showing.
+    fn refresh(&mut self) -> Result<(), DeviceError> {
+        Ok(())
+    }
     fn category(&self) -> Option<DeviceCategory> {
         None
     }

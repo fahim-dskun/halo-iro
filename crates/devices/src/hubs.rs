@@ -1,6 +1,8 @@
 //! Dedicated USB RGB hubs & LED controllers:
-//! Corsair Lighting Node Pro / Core / Commander Pro, NZXT Hue 2,
-//! and Lian Li UNI HUB / Strimer controllers.
+//! Corsair Lighting Node Pro / Core / Commander Pro and NZXT Hue 2.
+//!
+//! Lian Li Uni Hub and Strimer, Corsair Commander Core and Cooler Master ARGB are left to the
+//! extended engine, which has a working protocol for each of them.
 
 use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceDescriptor, DeviceError, DeviceSyncMode, RgbDevice,
@@ -8,27 +10,19 @@ use halo_core_types::{
 use hidapi::{HidApi, HidDevice};
 use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::Duration;
 
 const CORSAIR_VID: u16 = 0x1b1c;
 const NZXT_VID: u16 = 0x1e71;
-const LIANLI_ENE_VID: u16 = 0x0cf2;
-const COOLERMASTER_VID: u16 = 0x2516;
+/// The controllers return to their own lighting after a quiet spell; OpenRGB repeats the commit
+/// at the same rate.
+const LNP_REFRESH: Duration = Duration::from_secs(5);
 
 enum HubProtocol {
     CorsairLnp,
-    CorsairCommanderCore {
-        pkt_len: usize,
-        initialized: bool,
-    },
     /// Report ID 0x22 is the command byte; `long` marks the 512-byte Kraken 2024 Plus.
     NzxtHue2 {
         long: bool,
-    },
-    LianLiUniHub {
-        initialized: [bool; 4],
-    },
-    CoolerMasterArgb {
-        initialized: bool,
     },
 }
 
@@ -61,7 +55,26 @@ fn send_corsair_plane(
     Ok(())
 }
 
+fn lnp_commit(h: &HidDevice) -> Result<(), DeviceError> {
+    let mut commit = [0u8; 65];
+    commit[1..3].copy_from_slice(&[0x33, 0xff]);
+    h.write(&commit).map_err(err)?;
+    let _ = h.read_timeout(&mut [0u8; 17], 15);
+    Ok(())
+}
+
 impl RgbDevice for HubDevice {
+    fn refresh_interval(&self) -> Option<Duration> {
+        matches!(self.protocol, HubProtocol::CorsairLnp).then_some(LNP_REFRESH)
+    }
+
+    fn refresh(&mut self) -> Result<(), DeviceError> {
+        match self.protocol {
+            HubProtocol::CorsairLnp => lnp_commit(&*self.handle.lock().map_err(err)?),
+            HubProtocol::NzxtHue2 { .. } => Ok(()),
+        }
+    }
+
     fn descriptor(&self) -> &DeviceDescriptor {
         &self.descriptor
     }
@@ -92,73 +105,7 @@ impl RgbDevice for HubDevice {
                     send_corsair_plane(&h, channel_index as u8, offset, 1, &g)?;
                     send_corsair_plane(&h, channel_index as u8, offset, 2, &b)?;
                 }
-                let mut commit = [0u8; 65];
-                commit[1..3].copy_from_slice(&[0x33, 0xff]);
-                h.write(&commit).map_err(err)?;
-                let _ = h.read_timeout(&mut [0u8; 17], 15);
-            }
-            HubProtocol::CorsairCommanderCore {
-                pkt_len,
-                initialized,
-            } => {
-                let len = *pkt_len;
-                let mut cmd = vec![0u8; len];
-                if !*initialized {
-                    cmd[1..6].copy_from_slice(&[0x08, 0x01, 0x03, 0x00, 0x02]);
-                    let _ = h.write(&cmd);
-                    let _ = h.read_timeout(&mut vec![0u8; len], 15);
-                    *initialized = true;
-                }
-                // Open RGB direct endpoint [0x0D, 0x00] -> [0x22, 0x00]
-                cmd.fill(0);
-                cmd[1..5].copy_from_slice(&[0x08, 0x0D, 0x00, 0x22]);
-                h.write(&cmd).map_err(err)?;
-                let _ = h.read_timeout(&mut vec![0u8; len], 15);
-
-                let rgb_bytes = leds.len() * 3;
-                let total_len = (rgb_bytes + 2) as u16;
-                let first_cap = len.saturating_sub(11);
-                let mut rgb_raw = Vec::with_capacity(rgb_bytes);
-                for c in leds {
-                    rgb_raw.extend_from_slice(&[c.r, c.g, c.b]);
-                }
-                cmd.fill(0);
-                cmd[1..5].copy_from_slice(&[0x08, 0x06, 0x00, total_len as u8]);
-                cmd[5..7].copy_from_slice(&[(total_len >> 8) as u8, 0x00]);
-                cmd[7..9].copy_from_slice(&[0x12, 0x00]);
-                let first_slice = rgb_raw.len().min(first_cap);
-                cmd[11..11 + first_slice].copy_from_slice(&rgb_raw[..first_slice]);
-                h.write(&cmd).map_err(err)?;
-                let _ = h.read_timeout(&mut vec![0u8; len], 15);
-
-                cmd.fill(0);
-                cmd[1..4].copy_from_slice(&[0x08, 0x05, 0x01]);
-                h.write(&cmd).map_err(err)?;
-                let _ = h.read_timeout(&mut vec![0u8; len], 15);
-            }
-            HubProtocol::CoolerMasterArgb { initialized } => {
-                if !*initialized {
-                    let mut mode = [0u8; 65];
-                    mode[1..5].copy_from_slice(&[0x80, 0x01, 0x01, 0x02]);
-                    let _ = h.write(&mode);
-                    *initialized = true;
-                }
-                for (chunk_idx, chunk) in leds.chunks(19).enumerate() {
-                    let mut pkt = [0u8; 65];
-                    pkt[1..6].copy_from_slice(&[
-                        0x00,
-                        0x07,
-                        0x02,
-                        channel_index as u8,
-                        chunk_idx as u8,
-                    ]);
-                    pkt[6] = chunk.len() as u8;
-                    for (j, c) in chunk.iter().enumerate() {
-                        let off = 7 + j * 3;
-                        pkt[off..off + 3].copy_from_slice(&[c.r, c.g, c.b]);
-                    }
-                    h.write(&pkt).map_err(err)?;
-                }
+                lnp_commit(&h)?;
             }
             HubProtocol::NzxtHue2 { long } => {
                 for pkt in nzxt_hue2_reports(channel_index, leds, *long) {
@@ -167,37 +114,6 @@ impl RgbDevice for HubDevice {
                         // The 512-byte firmware acknowledges each command.
                         let _ = h.read_timeout(&mut [0u8; 512], 100);
                     }
-                }
-            }
-            HubProtocol::LianLiUniHub { initialized } => {
-                if !initialized[channel_index] {
-                    let mut mode = [0u8; 65];
-                    mode[..6].copy_from_slice(&[
-                        0xe0,
-                        0x10,
-                        0x30 + channel_index as u8,
-                        0x01,
-                        0,
-                        0,
-                    ]);
-                    let _ = h.write(&mode);
-                    initialized[channel_index] = true;
-                }
-                for (i, chunk) in leds.chunks(20).enumerate() {
-                    let last = i * 20 + chunk.len() >= leds.len();
-                    let mut p = [0u8; 65];
-                    p[..5].copy_from_slice(&[
-                        0xe0,
-                        0x40,
-                        channel_index as u8 | if last { 0x80 } else { 0 },
-                        (i * 20) as u8,
-                        chunk.len() as u8,
-                    ]);
-                    for (j, c) in chunk.iter().enumerate() {
-                        let off = 5 + j * 3;
-                        p[off..off + 3].copy_from_slice(&[c.r, c.g, c.b]);
-                    }
-                    h.write(&p).map_err(err)?;
                 }
             }
         }
@@ -272,21 +188,6 @@ pub fn discover(
                 (CORSAIR_VID, "DetectCorsairLightingNodeControllers") => {
                     (HubProtocol::CorsairLnp, "Corsair", 2, 60)
                 }
-                (CORSAIR_VID, "DetectCorsairCommanderCoreControllers") => (
-                    HubProtocol::CorsairCommanderCore {
-                        pkt_len: if pid == 0x0c2a { 385 } else { 65 },
-                        initialized: false,
-                    },
-                    "Corsair",
-                    6,
-                    34,
-                ),
-                (COOLERMASTER_VID, "DetectCoolerMasterARGB") => (
-                    HubProtocol::CoolerMasterArgb { initialized: false },
-                    "Cooler Master",
-                    4,
-                    40,
-                ),
                 (NZXT_VID, "DetectNZXTHue2Controllers") => (
                     HubProtocol::NzxtHue2 {
                         long: pid == 0x3014,
@@ -294,14 +195,6 @@ pub fn discover(
                     "NZXT",
                     nzxt_hue2_channels(pid),
                     40,
-                ),
-                (LIANLI_ENE_VID, name) if name.starts_with("DetectLianLi") => (
-                    HubProtocol::LianLiUniHub {
-                        initialized: [false; 4],
-                    },
-                    "Lian Li",
-                    4,
-                    80,
                 ),
                 _ => continue,
             };
@@ -341,6 +234,8 @@ pub fn discover(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn nzxt_hue2_uses_report_id_0x22_and_applies() {
         let red = Color { r: 255, g: 0, b: 0 };
@@ -352,16 +247,5 @@ mod tests {
         assert_eq!(&r[2][..5], &[0x22, 0xa0, 0x02, 0x00, 0x01]);
         assert_eq!(super::nzxt_hue2_reports(0, &[red], true)[0].len(), 512);
         assert_eq!(super::nzxt_hue2_channels(0x2011), 6);
-    }
-
-    use super::*;
-
-    #[test]
-    fn recognizes_corsair_nzxt_and_lianli_hub_bindings() {
-        let mut hit = false;
-        if crate::registry::hid_binding(CORSAIR_VID, 0x0c0b, -1, 0xff00, 1).is_some() {
-            hit = true;
-        }
-        assert!(hit || !crate::generated_ids::HID.is_empty());
     }
 }
