@@ -1,10 +1,12 @@
 //! Windows sleep / resume power-state recovery.
 //!
-//! Registers a message-only window that receives `WM_POWERBROADCAST`:
+//! Registers a hidden top-level window. Message-only windows miss these broadcasts:
 //! * `PBT_APMSUSPEND`  -> push a clean blackout frame so LEDs extinguish while sleeping.
 //! * `PBT_APMRESUMESUSPEND` / `PBT_APMRESUMEAUTOMATIC` -> wait 1.5 s for USB/SMBus
 //!   controllers to re-enumerate, then run a clean device re-discovery so the
 //!   Gigabyte X870 IT5711 direct-mode mask and peripheral handles recover.
+//! * `WM_ENDSESSION` -> write black to every device before Windows powers off. Boards keep
+//!   ARGB headers on standby power and hold the last frame otherwise.
 //!
 //! All Win32 FFI is isolated here, inside the daemon crate, per project policy.
 
@@ -31,6 +33,16 @@ pub fn on_suspend(rig: &Rig) {
     }
 }
 
+/// Session end hook: finish the blackout writes before the window procedure returns.
+#[cfg(windows)]
+pub fn on_shutdown(rig: &Rig) {
+    if let Ok(mut guard) = rig.lock() {
+        if let Ok(light) = guard.as_mut() {
+            light.power_off();
+        }
+    }
+}
+
 /// Resume hook: wait for controller re-enumeration, then re-init lighting.
 #[cfg(windows)]
 pub fn on_resume(rig: Arc<Rig>) {
@@ -44,7 +56,7 @@ pub fn on_resume(rig: Arc<Rig>) {
 
 #[cfg(windows)]
 mod windows {
-    use super::{on_resume, on_suspend, Rig};
+    use super::{on_resume, on_shutdown, on_suspend, Rig};
     use std::sync::Arc;
     use std::sync::OnceLock;
 
@@ -54,8 +66,9 @@ mod windows {
     const PBT_APMSUSPEND: u32 = 0x0004;
     const PBT_APMRESUMESUSPEND: u32 = 0x0007;
     const PBT_APMRESUMEAUTOMATIC: u32 = 0x0012;
-    const HWND_MESSAGE: isize = -3;
+    const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
     const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
+    const WM_QUERYENDSESSION: u32 = 0x0011;
     const WM_ENDSESSION: u32 = 0x0022;
     const WTS_SESSION_LOCK: u32 = 0x7;
     const WTS_SESSION_UNLOCK: u32 = 0x8;
@@ -153,7 +166,16 @@ mod windows {
                 _ => {}
             }
         }
+        if msg == WM_QUERYENDSESSION {
+            return 1;
+        }
         if msg == WM_ENDSESSION {
+            if wparam == 0 {
+                return 0;
+            }
+            if let Some(rig) = RIG.get() {
+                on_shutdown(rig);
+            }
             unsafe {
                 WTSUnRegisterSessionNotification(hwnd);
                 PostQuitMessage(0);
@@ -214,7 +236,7 @@ mod windows {
                 };
                 RegisterClassExW(&wc);
                 let hwnd = CreateWindowExW(
-                    0,
+                    WS_EX_TOOLWINDOW,
                     class_name.as_ptr(),
                     std::ptr::null(),
                     0,
@@ -222,7 +244,7 @@ mod windows {
                     0,
                     0,
                     0,
-                    HWND_MESSAGE,
+                    0,
                     std::ptr::null_mut(),
                     wc.h_instance,
                     std::ptr::null_mut(),

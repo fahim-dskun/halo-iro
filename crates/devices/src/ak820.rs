@@ -1,9 +1,13 @@
 //! Ajazz AK820 (`0C45:8009`) per-key lighting on the `FF13` feature-report interface.
 //!
 //! Wired reports are 65 bytes: report id `0x00` plus a 64-byte payload. Commands start
-//! `04`. Live colors use the real-time frame `04 20`, then `04 02`. Each key is
-//! `[key_index, R, G, B]` in the 512-byte frame. Opening the keyboard selects the
-//! per-key mode once. Discovery runs only while experimental devices are on.
+//! `04` and the keyboard answers each one through a feature read; `[04, cmd, _, 01]`
+//! is an acknowledgement. Every write is a session: start `04 18`, the command, its
+//! data packets, commit `04 02`, finish `04 F0`. Per-key mode `0x80` is selected once
+//! with the lighting command `04 13`. Colors go to the `04 23` bank as 144 slots of
+//! `[index, R, G, B]` ending in `AA 55`. The firmware needs 35 ms before each write
+//! and 50 ms before each read, so a bank write takes about a second and the keyboard
+//! starts in Static Only. Discovery runs only while experimental devices are on.
 
 use halo_core_types::{
     ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, DeviceSyncMode,
@@ -17,8 +21,17 @@ use std::time::Duration;
 const VID: u16 = 0x0C45;
 const PID: u16 = 0x8009;
 const REPORT: usize = 65;
-const FRAME: usize = 512;
-const PACKET_GAP: Duration = Duration::from_millis(2);
+const BANK: usize = 576;
+const WRITE_DELAY: Duration = Duration::from_millis(35);
+const READ_DELAY: Duration = Duration::from_millis(50);
+const BUSY_RETRY: Duration = Duration::from_millis(300);
+const START: u8 = 0x18;
+const LIGHTING: u8 = 0x13;
+const COLOR_BANK: u8 = 0x23;
+const COMMIT: u8 = 0x02;
+const FINISH: u8 = 0xF0;
+/// Session flag for settings such as the lighting mode; color and image data use 0.
+const SETTINGS: u8 = 1;
 
 /// Name, key index, column, and row from the AK820 layout table.
 const KEYS: [(&str, u8, f32, f32); 81] = [
@@ -109,11 +122,11 @@ fn io(err: impl std::fmt::Display) -> DeviceError {
     DeviceError::Io(format!("AK820: {err}"))
 }
 
-fn command(id: u8, packets: u8) -> [u8; REPORT] {
+fn command(id: u8, value: u8) -> [u8; REPORT] {
     let mut report = [0u8; REPORT];
     report[1] = 0x04;
     report[2] = id;
-    report[9] = packets;
+    report[9] = value;
     report
 }
 
@@ -132,41 +145,71 @@ fn user_light() -> [u8; REPORT] {
     feature(&payload)
 }
 
-pub(crate) fn stream_frame(colors: &[Color]) -> [u8; FRAME] {
-    let mut frame = [0u8; FRAME];
-    for (slot, ((_, index, _, _), color)) in KEYS.iter().zip(colors.iter()).enumerate() {
-        let at = slot * 4;
-        frame[at] = *index;
-        frame[at + 1] = color.r;
-        frame[at + 2] = color.g;
-        frame[at + 3] = color.b;
+pub(crate) fn color_bank(colors: &[Color]) -> [u8; BANK] {
+    let mut bank = [0u8; BANK];
+    for (slot, entry) in bank.chunks_exact_mut(4).enumerate() {
+        entry[0] = slot as u8;
     }
-    frame
+    for (&(_, index, _, _), color) in KEYS.iter().zip(colors) {
+        let at = usize::from(index) * 4;
+        bank[at + 1..at + 4].copy_from_slice(&[color.r, color.g, color.b]);
+    }
+    bank[BANK - 2..].copy_from_slice(&[0xAA, 0x55]);
+    bank
 }
 
-fn send(device: &HidDevice, report: &[u8; REPORT]) -> Result<(), DeviceError> {
+fn acknowledged(reply: &[u8; REPORT], id: u8) -> bool {
+    reply[1] == 0x04 && reply[2] == id && reply[4] == 0x01
+}
+
+fn exchange(device: &HidDevice, report: &[u8; REPORT]) -> Result<[u8; REPORT], DeviceError> {
+    thread::sleep(WRITE_DELAY);
     device.send_feature_report(report).map_err(io)?;
-    thread::sleep(PACKET_GAP);
-    Ok(())
+    thread::sleep(READ_DELAY);
+    let mut reply = [0u8; REPORT];
+    device.get_feature_report(&mut reply).map_err(io)?;
+    Ok(reply)
+}
+
+fn expect(device: &HidDevice, id: u8, value: u8) -> Result<(), DeviceError> {
+    let reply = exchange(device, &command(id, value))?;
+    if acknowledged(&reply, id) {
+        Ok(())
+    } else {
+        Err(io(format!(
+            "command {id:02X} was rejected with status {:02X}",
+            reply[4]
+        )))
+    }
+}
+
+fn start(device: &HidDevice, flag: u8) -> Result<(), DeviceError> {
+    for _ in 0..5 {
+        let reply = exchange(device, &command(START, flag))?;
+        let busy = reply[1..].iter().all(|b| *b == 0) || reply[4] == 0xFF;
+        if acknowledged(&reply, START) || !busy {
+            return Ok(());
+        }
+        thread::sleep(BUSY_RETRY);
+    }
+    Err(DeviceError::TransientIo("AK820: keyboard is busy".into()))
+}
+
+/// Run one session. Finish is sent after a failure too, or the keyboard stops responding.
+fn session(device: &HidDevice, flag: u8, id: u8, data: &[u8]) -> Result<(), DeviceError> {
+    let result = start(device, flag).and_then(|()| {
+        expect(device, id, (data.len() / 64) as u8)?;
+        for chunk in data.chunks(64) {
+            exchange(device, &feature(chunk))?;
+        }
+        expect(device, COMMIT, 0)
+    });
+    let finish = expect(device, FINISH, flag);
+    result.and(finish)
 }
 
 fn enter_user_light(device: &HidDevice) -> Result<(), DeviceError> {
-    send(device, &command(0x18, 0))?;
-    send(device, &command(0x13, 1))?;
-    send(device, &user_light())?;
-    send(device, &command(0x02, 0))?;
-    send(device, &command(0xF0, 0))?;
-    Ok(())
-}
-
-fn send_frame(device: &HidDevice, colors: &[Color]) -> Result<(), DeviceError> {
-    send(device, &command(0x20, 8))?;
-    let frame = stream_frame(colors);
-    for chunk in frame.chunks(64) {
-        send(device, &feature(chunk))?;
-    }
-    send(device, &command(0x02, 0))?;
-    Ok(())
+    session(device, SETTINGS, LIGHTING, &user_light()[1..])
 }
 
 fn positions() -> Vec<Point2D> {
@@ -188,6 +231,7 @@ fn positions() -> Vec<Point2D> {
 pub struct Ak820 {
     descriptor: DeviceDescriptor,
     device: Mutex<HidDevice>,
+    per_key: bool,
     last: Option<Vec<Color>>,
     positions: Vec<Point2D>,
 }
@@ -207,11 +251,10 @@ impl Ak820 {
             return Ok(None);
         };
         let device = api.open_path(info.path()).map_err(io)?;
-        enter_user_light(&device)?;
         Ok(Some(Self {
             descriptor: DeviceDescriptor {
                 is_webhid_peripheral: false,
-                default_sync_mode: DeviceSyncMode::FullDynamic,
+                default_sync_mode: DeviceSyncMode::StaticOnly,
                 id: "ak820-8009".into(),
                 vendor: "Ajazz".into(),
                 model: "AK820".into(),
@@ -219,7 +262,7 @@ impl Ak820 {
                 requires_pawnio: false,
                 fully_supported: false,
                 channels: vec![ChannelInfo {
-                    default_sync_mode: DeviceSyncMode::FullDynamic,
+                    default_sync_mode: DeviceSyncMode::StaticOnly,
                     index: 0,
                     hardware_label: "Per-Key Matrix".into(),
                     default_led_count: KEYS.len(),
@@ -229,6 +272,7 @@ impl Ak820 {
                 }],
             },
             device: Mutex::new(device),
+            per_key: false,
             last: None,
             positions: positions(),
         }))
@@ -263,7 +307,11 @@ impl RgbDevice for Ak820 {
             return Ok(());
         }
         let device = self.device.lock().map_err(io)?;
-        send_frame(&device, colors)?;
+        if !self.per_key {
+            enter_user_light(&device)?;
+            self.per_key = true;
+        }
+        session(&device, 0, COLOR_BANK, &color_bank(colors))?;
         drop(device);
         self.last = Some(colors[..KEYS.len()].to_vec());
         Ok(())
@@ -275,16 +323,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stream_header_and_first_keys_match_the_layout() {
-        let header = command(0x20, 8);
-        assert_eq!(&header[..10], &[0x00, 0x04, 0x20, 0, 0, 0, 0, 0, 0, 8]);
+    fn color_bank_places_keys_at_their_index() {
+        let header = command(COLOR_BANK, 9);
+        assert_eq!(&header[..10], &[0x00, 0x04, 0x23, 0, 0, 0, 0, 0, 0, 9]);
         let mut colors = vec![Color::BLACK; KEYS.len()];
         colors[0] = Color::new(0xFF, 0, 0);
         colors[1] = Color::new(0, 0xFF, 0);
-        colors[2] = Color::new(0, 0, 0xFF);
-        let frame = stream_frame(&colors);
-        assert_eq!(&frame[..12], &[1, 0xFF, 0, 0, 2, 0, 0xFF, 0, 3, 0, 0, 0xFF]);
-        assert_eq!(frame.len(), 512);
+        let w = KEYS.iter().position(|k| k.0 == "W").unwrap();
+        colors[w] = Color::new(0, 0, 0xFF);
+        let bank = color_bank(&colors);
+        assert_eq!(&bank[..12], &[0, 0, 0, 0, 1, 0xFF, 0, 0, 2, 0, 0xFF, 0]);
+        assert_eq!(&bank[39 * 4..40 * 4], &[39, 0, 0, 0xFF]);
+        assert_eq!(&bank[121 * 4..122 * 4], &[121, 0, 0, 0]);
+        assert_eq!(&bank[BANK - 2..], &[0xAA, 0x55]);
+        assert_eq!(BANK / 64, 9);
         assert_eq!(KEYS.len(), 81);
         let mut indexes: Vec<u8> = KEYS.iter().map(|key| key.1).collect();
         indexes.sort_unstable();
@@ -298,5 +350,15 @@ mod tests {
         assert_eq!(block[1], 0x80);
         assert_eq!(block[10], 5);
         assert_eq!(&block[15..17], &[0xAA, 0x55]);
+    }
+
+    #[test]
+    fn acknowledgement_needs_the_echoed_command_and_status_one() {
+        let mut reply = [0u8; REPORT];
+        reply[1..5].copy_from_slice(&[0x04, COMMIT, 0, 0x01]);
+        assert!(acknowledged(&reply, COMMIT));
+        assert!(!acknowledged(&reply, FINISH));
+        reply[4] = 0xFF;
+        assert!(!acknowledged(&reply, COMMIT));
     }
 }

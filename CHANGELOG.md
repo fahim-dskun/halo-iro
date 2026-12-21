@@ -2,6 +2,13 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## 1.1.11 (beta)
+
+### Fixed
+
+- Ajazz AK820 colors change. The keyboard gets the per-key color table it acknowledges, with the timing it needs, and starts in Static Only.
+- Motherboard and cooler lights turn off when Windows shuts down, restarts, signs out or sleeps. halo-iro writes black to every device before Windows powers off.
+
 ## 1.1.10 (beta)
 
 ### Added

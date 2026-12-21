@@ -1042,6 +1042,14 @@ impl Lighting {
         self.failed.clear();
         self.invalidate_plan();
     }
+    /// Windows is ending the session. Standby power keeps controllers lit with their last
+    /// frame, so write black to every channel before returning.
+    pub fn power_off(&mut self) {
+        self.suspend();
+        let plan = self.render_plan(self.scene_time);
+        let results = Self::write_plan(plan, &AtomicBool::new(false));
+        self.apply_outcomes(results);
+    }
     pub fn calibrate(&mut self, id: &str, index: usize, n: usize) -> Result<(), String> {
         let s = self.identify.as_mut().ok_or("No identify session")?;
         let ch = self
@@ -2025,6 +2033,41 @@ mod tests {
         rig.apply(cfg);
         rig.suspend();
         assert!(scene(&rig).is_none());
+    }
+
+    #[test]
+    fn power_off_writes_black_to_every_channel() {
+        use halo_core_types::EffectSpec;
+        let mut rig = Lighting::from_devices(
+            HaloConfig {
+                active_effect: EffectSpec::RainbowCycle {
+                    speed: 1.,
+                    palette: None,
+                },
+                keep_hardware_animating_on_quit: true,
+                ..Default::default()
+            },
+            vec![],
+        )
+        .unwrap();
+        rig.enable();
+        rig.apply_outcomes(Lighting::write_plan(
+            rig.render_plan(0.),
+            &AtomicBool::new(false),
+        ));
+        rig.power_off();
+        assert!(!rig.lights_on());
+        let visible = rig
+            .channels
+            .iter()
+            .filter(|c| !c.mapping.hidden && !c.requires_pawnio)
+            .count();
+        assert!(visible > 0);
+        assert_eq!(rig.last.len(), visible);
+        assert!(rig
+            .last
+            .values()
+            .all(|frame| frame.iter().all(|c| *c == Color::BLACK)));
     }
 
     #[test]

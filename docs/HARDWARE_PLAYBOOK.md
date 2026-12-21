@@ -10,7 +10,7 @@ Use interface 1 (usage page 0x0001, usage 0x0000, no report ID) of 3837:3026 or 
 
 ### Ajazz AK820
 
-Use interface 3, usage page 0xFF13, usage 1 of 0C45:8009 when the product name contains AK820. Wired commands are 65-byte feature reports: report id 0x00, then a 64-byte payload that starts with 04. Opening the keyboard selects per-key mode 0x80 once. Live colors use the real-time frame 04 20, eight 64-byte packets, then 04 02. Each key is `[key_index, R, G, B]`. The 81 key indexes come from the AK820 layout table. Discovery runs only while experimental devices are on.
+Use interface 3, usage page 0xFF13, usage 1 of 0C45:8009 when the product name contains AK820. Wired commands are 65-byte feature reports: report id 0x00, then a 64-byte payload that starts with 04. Each write is followed by a feature read, and `[04, cmd, _, 01]` is the acknowledgement. Wait 35 ms before each write and 50 ms before each read. Every change is a session: start 04 18, the command, its data packets, commit 04 02, finish 04 F0. Send finish after a failure too. The first write selects per-key mode 0x80 through 04 13 in a settings session (start flag 1). Colors go to the 04 23 bank in a session with start flag 0: 144 slots of `[index, R, G, B]` at `index * 4`, nine 64-byte packets, `AA 55` in the last two bytes. The real-time frame 04 20 comes only from disassembly and did not change colors on a real AK820. A bank write takes about a second, so the keyboard starts in Static Only. The 81 key indexes come from the AK820 layout table. Discovery runs only while experimental devices are on.
 
 ### VXE R1 Pro
 
