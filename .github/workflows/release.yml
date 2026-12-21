@@ -73,7 +73,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $notes)) { throw "Missing $notes" }
           $files = @(Get-ChildItem -File release-files | Select-Object -ExpandProperty FullName)
           if ($files.Count -ne 5) { throw 'Incomplete asset set' }
-          $flags = if ($version -eq "1.1.4" -or $version -eq "1.1.5" -or $version -eq "1.1.6" -or $version -eq "1.1.7" -or $version -eq "1.1.8" -or $version -eq "1.1.9" -or $version -eq "1.1.10" -or $version -eq "1.1.11") { @("--prerelease","--latest=false") } else { @("--latest") }
+          $flags = if ($version -eq "1.1.4" -or $version -eq "1.1.5" -or $version -eq "1.1.6" -or $version -eq "1.1.7" -or $version -eq "1.1.8" -or $version -eq "1.1.9" -or $version -eq "1.1.10" -or $version -eq "1.1.11" -or $version -eq "1.1.12") { @("--prerelease","--latest=false") } else { @("--latest") }
           gh release create "v$version" @files --target $env:GITHUB_SHA --title "halo-iro $version" --notes-file $notes @flags
           if ($LASTEXITCODE) { throw 'GitHub release failed' }
           gh release view "v$version" --json url,assets,isDraft,isPrerelease
