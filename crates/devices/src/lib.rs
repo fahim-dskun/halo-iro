@@ -1,4 +1,5 @@
 pub mod acer_hid;
+pub mod ak820;
 pub mod alienware_aw3225qf;
 pub mod alienware_aw3226q;
 pub mod alienware_aw3423dwf;
@@ -183,6 +184,7 @@ pub mod valkyrie_keyboard;
 pub mod viewsonic_qc;
 pub mod viewsonic_qg;
 pub mod virtual_rig;
+pub mod vxe_mouse;
 pub mod winbond_keyboard;
 pub mod witmod_keyboard;
 pub mod xpg_summoner;

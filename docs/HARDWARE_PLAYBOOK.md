@@ -8,6 +8,14 @@ Run `cargo run -p halo-iro-discovery` to collect USB identifiers, interfaces and
 
 Use interface 1 (usage page 0x0001, usage 0x0000, no report ID) of 3837:3026 or 3837:300D. Reports are 64 bytes framed as `[0x55, cmd, 0, sum, len, offset_lo, offset_hi, 0, data...]`, following the "GLW" protocol of MCHOSE's M HUB web driver. Live colors use the volatile music command 0xDD, which the firmware shows only while the active profile's effect is Custom. The driver saves that profile's lighting settings on open, switches it to Custom and writes the original settings back on drop. The Ace 68 has 72 lights (68 keys plus four spacebar segments). The Mix 87-III has 88 lights from M HUB's Mix 87 III key table, including the RT indicator. Ace 68 Turbo and Mix 87-III discovery always run.
 
+### Ajazz AK820
+
+Use interface 3, usage page 0xFF13, usage 1 of 0C45:8009 when the product name contains AK820. Wired commands are 65-byte feature reports: report id 0x00, then a 64-byte payload that starts with 04. Opening the keyboard selects per-key mode 0x80 once. Live colors use the real-time frame 04 20, eight 64-byte packets, then 04 02. Each key is `[key_index, R, G, B]`. The 81 key indexes come from the AK820 layout table. Discovery runs only while experimental devices are on.
+
+### VXE R1 Pro
+
+Use interface 1, usage page 0xFF02, usage 2 of 3554:F58A. The 1K dongle is named VXE NordicMouse 1K Dongle and is shared by the R1 Pro and R1 Pro Max. Reports are 17 bytes and start with 0x08. The checksum is 0x55 minus the sum of the first 16 bytes. Command 0x03 checks that the mouse is linked. Command 0x08 reads EEPROM and 0x07 writes it. The active DPI stage is at 0x04. That stage's color is at 0x2C + stage * 4, and the lamp color is at 0x54. Both are `[R, G, B, 0x55 - (R + G + B)]`. Byte 0x52 enables the light. These writes stay in the mouse, so the device starts in Static Only. Discovery runs only while experimental devices are on.
+
 ### Corsair HS80 RGB Wireless
 
 Use interface 3, usage page 0xff42, usage 1. The USB cable is 1b1c:0a69 and is addressed as target 0x08. The receiver is 1b1c:0a6b and reaches the paired headset as target 0x09. Reports are 64 bytes and start with output id 0x02. Replies start with 0x01, then the channel, the echoed command and a status of 0. Lighting needs software render mode `01 03 00 02`, an open lighting handle `0D 00 01`, then a planar RGB write for the ear cups. Opening that handle again returns status 3, which means it is already open. Closing the device returns render mode to the headset firmware. Firmware 5.8.48 acknowledges a color while the microphone is muted and shows it after the arm comes down. Discovery runs only while experimental devices are on.

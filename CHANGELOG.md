@@ -2,6 +2,13 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## 1.1.10 (beta)
+
+### Added
+
+- Ajazz AK820 (`0C45:8009`) per-key lighting on the `FF13` interface. It appears only while experimental devices are on.
+- VXE R1 Pro on the `3554:F58A` 1K dongle. The DPI light takes one color and starts in Static Only. It appears only while experimental devices are on.
+
 ## 1.1.9 (beta)
 
 ### Fixed

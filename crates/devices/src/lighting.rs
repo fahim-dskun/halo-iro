@@ -609,6 +609,26 @@ impl Lighting {
                 Err(e) => eprintln!("MCHOSE {} discovery: {e}", model.name),
             }
         }
+        if config.experimental_devices && !yielded(0x0c45, 0x8009) {
+            match crate::ak820::Ak820::open(&api) {
+                Ok(Some(d)) => {
+                    devices.push(Box::new(d));
+                    claimed.push("0c45:8009".into());
+                }
+                Ok(None) => (),
+                Err(e) => eprintln!("AK820 discovery: {e}"),
+            }
+        }
+        if config.experimental_devices && !yielded(0x3554, 0xf58a) {
+            match crate::vxe_mouse::VxeMouse::open(&api) {
+                Ok(Some(d)) => {
+                    devices.push(Box::new(d));
+                    claimed.push("3554:f58a".into());
+                }
+                Ok(None) => (),
+                Err(e) => eprintln!("VXE discovery: {e}"),
+            }
+        }
         if !yielded(0x048d, 0x5711) {
             match GigabyteIteDriver::open(&api) {
                 Ok(Some(d)) => {
