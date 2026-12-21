@@ -62,6 +62,8 @@ impl DeviceWorkerHandle {
         let spawn_fn = move || -> Box<dyn RgbDevice> {
             let (lock, cvar) = &*w_mailbox;
             let mut batch: Vec<(u64, bool, PlannedWrite)> = Vec::new();
+            // Nothing to keep alive until the first write.
+            let mut last_io: Option<Instant> = None;
             loop {
                 batch.clear();
                 {
@@ -103,7 +105,27 @@ impl DeviceWorkerHandle {
                             }
                             continue;
                         }
-                        state = cvar.wait(state).unwrap_or_else(|e| e.into_inner());
+                        let due = dev
+                            .refresh_interval()
+                            .zip(last_io)
+                            .map(|(quiet, at)| at + quiet);
+                        let Some(due) = due else {
+                            state = cvar.wait(state).unwrap_or_else(|e| e.into_inner());
+                            continue;
+                        };
+                        let now = Instant::now();
+                        if now < due {
+                            state = cvar
+                                .wait_timeout(state, due - now)
+                                .unwrap_or_else(|e| e.into_inner())
+                                .0;
+                            continue;
+                        }
+                        drop(state);
+                        // A lasting fault surfaces on the next real write.
+                        let _ = dev.refresh();
+                        last_io = Some(Instant::now());
+                        state = lock.lock().unwrap_or_else(|e| e.into_inner());
                     }
                 }
 
@@ -192,6 +214,7 @@ impl DeviceWorkerHandle {
                         .unwrap_or_else(|e| e.into_inner())
                         .push((rev, w, outcome));
                 }
+                last_io = Some(Instant::now());
                 w_unavailable.store(dev.unavailable(), Ordering::Release);
             }
         };
@@ -2068,6 +2091,52 @@ mod tests {
             .last
             .values()
             .all(|frame| frame.iter().all(|c| *c == Color::BLACK)));
+    }
+
+    #[test]
+    fn worker_refreshes_a_still_color_only_after_a_write() {
+        use halo_core_types::DeviceError;
+        struct Quiet(DeviceDescriptor, std::sync::mpsc::Sender<&'static str>);
+        impl RgbDevice for Quiet {
+            fn descriptor(&self) -> &DeviceDescriptor {
+                &self.0
+            }
+            fn write_channel(&mut self, _: usize, _: &[Color]) -> Result<(), DeviceError> {
+                let _ = self.1.send("write");
+                Ok(())
+            }
+            fn refresh_interval(&self) -> Option<Duration> {
+                Some(Duration::from_millis(20))
+            }
+            fn refresh(&mut self) -> Result<(), DeviceError> {
+                let _ = self.1.send("refresh");
+                Ok(())
+            }
+        }
+        let descriptor = build_virtual_test_bench().0[0].descriptor().clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker = DeviceWorkerHandle::spawn(
+            Box::new(Quiet(descriptor.clone(), tx)),
+            Arc::new(AtomicU64::new(0)),
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        worker.enqueue(
+            0,
+            false,
+            PlannedWrite {
+                hardware: None,
+                static_only: false,
+                key: "k".into(),
+                device_id: descriptor.id,
+                channel: 0,
+                frame: Some(vec![Color::WHITE]),
+                intended: None,
+            },
+        );
+        let wait = Duration::from_secs(5);
+        assert_eq!(rx.recv_timeout(wait), Ok("write"));
+        assert_eq!(rx.recv_timeout(wait), Ok("refresh"));
+        assert_eq!(rx.recv_timeout(wait), Ok("refresh"));
     }
 
     #[test]

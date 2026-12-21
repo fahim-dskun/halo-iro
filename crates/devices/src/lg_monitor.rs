@@ -15,6 +15,7 @@ use halo_core_types::{
 };
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 use std::sync::Mutex;
+use std::time::Duration;
 
 pub const DETECTOR: &str = "DetectLGMonitorControllers";
 
@@ -110,6 +111,22 @@ impl LgMonitor {
 impl RgbDevice for LgMonitor {
     fn descriptor(&self) -> &DeviceDescriptor {
         &self.descriptor
+    }
+
+    /// Direct mode times out; OpenRGB repeats the frame at the same rate.
+    fn refresh_interval(&self) -> Option<Duration> {
+        Some(Duration::from_millis(500))
+    }
+
+    fn refresh(&mut self) -> Result<(), DeviceError> {
+        let Some(colors) = &self.last else {
+            return Ok(());
+        };
+        let device = self.device.lock().map_err(io)?;
+        for page in direct_pages(colors) {
+            device.write(&page).map_err(io)?;
+        }
+        Ok(())
     }
 
     fn category(&self) -> Option<DeviceCategory> {

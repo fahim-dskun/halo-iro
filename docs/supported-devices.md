@@ -7,9 +7,8 @@ Press **Ctrl+F** and type your model. This page lists 1,954 models. Being listed
 | Status | Models | Meaning |
 | --- | ---: | --- |
 | Confirmed | 3 | Someone has seen halo-iro light this device. |
-| Built in, untested | 1,560 | halo-iro has its own driver, but nobody has confirmed it on this model yet. |
-| Known problem | 92 | halo-iro has its own driver, but the code differs from the OpenRGB protocol, so it may not work properly. See [Known problems](#known-problems). |
-| Extended engine | 299 | The bundled OpenRGB engine handles it. Leave **Extended Hardware Engine** on in Settings. |
+| Built in, untested | 1,568 | halo-iro has its own driver, but nobody has confirmed it on this model yet. |
+| Extended engine | 383 | The bundled OpenRGB engine handles it. Leave **Extended Hardware Engine** on in Settings. |
 
 Most built-in drivers only run while **experimental devices** are on, which is the default.
 
@@ -20,21 +19,6 @@ Is your device working, or not working? [Open an issue](https://github.com/fahim
 - Corsair Vengeance RGB DDR5
 - MCHOSE Ace 68 Turbo 16K
 - MCHOSE Mix 87-III
-
-## Known problems
-
-For these devices, try turning off **experimental devices** in Settings with **Extended Hardware Engine** on. The bundled OpenRGB engine can then control the USB devices. This also turns off the other experimental drivers.
-
-| Devices | Problem |
-| --- | --- |
-| Lian Li Uni Hub and Strimer L Connect | The driver sends a packet format these hubs don't use. |
-| Cooler Master ARGB | Color packets have the wrong layout and never mark the last packet. |
-| SteelSeries, except the Rival 3 (`1038:184C`) | One generic packet is sent to every model, but these models use several different protocols. |
-| Corsair Commander Core and Commander Core XT | Each port overwrites the others, and most models get packets of the wrong size. |
-| Wooting One and Two (Legacy) | They get the packet format of newer Wooting keyboards. Newer models use the extended engine. |
-| Corsair Lighting Node, Commander Pro, LS100 and LT100 | Colors are right, but a still color isn't refreshed, so the controller can return to its own lighting. |
-| LG 27GN950-B | A still color isn't refreshed, so the monitor can return to its own lighting. |
-| WLED | Packets ask WLED to resume its own effect after 2 seconds, and a still color isn't resent. |
 
 ## Not listed by model
 
@@ -50,7 +34,7 @@ For these devices, try turning off **experimental devices** in Settings with **E
 | Type | Status | Models |
 | --- | --- | --- |
 | USB devices | Built in, untested | AcerNitroHidKeyboardController |
-| USB devices | Known problem | Acer Predator Gaming Mouse (Rival 300) |
+| USB devices | Extended engine | Acer Predator Gaming Mouse (Rival 300) |
 
 ### Advanced
 
@@ -156,15 +140,15 @@ For these devices, try turning off **experimental devices** in Settings with **E
 | Type | Status | Models |
 | --- | --- | --- |
 | USB devices | Built in, untested | Cooler Master ARGB Gen 2 A1<br>Cooler Master ARGB Gen 2 A1 Mini<br>Cooler Master ARGB Gen 2 A1 V2<br>Cooler Master CK351<br>Cooler Master CK530<br>Cooler Master CK530 V2<br>Cooler Master CK550 V1 / CK552<br>Cooler Master CK550 V2<br>Cooler Master CK721<br>Cooler Master CK721 LINE<br>Cooler Master GD160 ARGB Gaming Desk<br>Cooler Master GM27-FQS ARGB Monitor<br>Cooler Master GM34-CWQ ARGB Monitor<br>Cooler Master MasterKeys Pro L<br>Cooler Master MasterKeys Pro L White<br>Cooler Master MasterKeys Pro S<br>Cooler Master MK721<br>Cooler Master MK730<br>Cooler Master MK750<br>Cooler Master MK850<br>Cooler Master MM530<br>Cooler Master MM711<br>Cooler Master MM712<br>Cooler Master MM720<br>Cooler Master MM730<br>Cooler Master MP750 Large<br>Cooler Master MP750 Medium<br>Cooler Master MP750 XL<br>Cooler Master Radeon RX 6000 GPU<br>Cooler Master Radeon RX 6900 GPU<br>Cooler Master RGB<br>Cooler Master SK620 Black<br>Cooler Master SK620 White<br>Cooler Master SK622 Black<br>Cooler Master SK622 White<br>Cooler Master SK630<br>Cooler Master SK650<br>Cooler Master SK652<br>Cooler Master SK653<br>Cooler Master Small ARGB |
-| USB devices | Known problem | Cooler Master ARGB |
+| USB devices | Extended engine | Cooler Master ARGB |
 
 ### Corsair
 
 | Type | Status | Models |
 | --- | --- | --- |
 | Memory | Confirmed | Corsair Vengeance RGB DDR5 |
-| USB devices | Built in, untested | Corsair Dark Core RGB Pro SE (Wired)<br>Corsair Dark Core RGB SE (Wired)<br>Corsair Glaive RGB<br>Corsair Glaive RGB PRO<br>Corsair Harpoon RGB<br>Corsair Harpoon RGB PRO<br>Corsair Harpoon Wireless (Wired)<br>Corsair Hydro H100i Elite<br>Corsair Hydro H100i Elite White<br>Corsair Hydro H100i Platinum<br>Corsair Hydro H100i Platinum SE<br>Corsair Hydro H100i Pro XT<br>Corsair Hydro H100i Pro XT v2<br>Corsair Hydro H115i Elite<br>Corsair Hydro H115i Platinum<br>Corsair Hydro H115i Pro XT<br>Corsair Hydro H150i Elite<br>Corsair Hydro H150i Elite White<br>Corsair Hydro H150i Pro XT<br>Corsair Hydro H60i Pro XT<br>Corsair iCUE Link System Hub<br>Corsair Ironclaw RGB<br>Corsair Ironclaw Wireless (Wired)<br>Corsair Ironclaw Wireless SE<br>Corsair Ironclaw Wireless SE (Wired)<br>Corsair K100 MX Red<br>Corsair K100 RGB Optical<br>Corsair K55 RGB<br>Corsair K55 RGB PRO<br>Corsair K55 RGB PRO XT<br>Corsair K57 RGB (Wired)<br>Corsair K60 RGB PRO<br>Corsair K60 RGB PRO Low Profile<br>Corsair K60 RGB PRO SE<br>Corsair K60 RGB PRO TKL Black<br>Corsair K60 RGB PRO TKL White<br>Corsair K65 LUX RGB<br>Corsair K65 Mini<br>Corsair K65 RGB<br>Corsair K65 RGB RAPIDFIRE<br>Corsair K68 RED<br>Corsair K68 RED SHADOW<br>Corsair K68 RGB<br>Corsair K70 Core RGB<br>Corsair K70 Core RGB TKL<br>Corsair K70 LUX<br>Corsair K70 LUX RGB<br>Corsair K70 PRO MINI WIRELESS Black<br>Corsair K70 PRO MINI WIRELESS White<br>Corsair K70 PRO OPX White<br>Corsair K70 RGB<br>Corsair K70 RGB MK.2<br>Corsair K70 RGB MK.2 Low Profile<br>Corsair K70 RGB MK.2 SE<br>Corsair K70 RGB PRO<br>Corsair K70 RGB PRO Optomechanical<br>Corsair K70 RGB PRO V2<br>Corsair K70 RGB RAPIDFIRE<br>Corsair K70 RGB TKL<br>Corsair K70 RGB TKL Champion Series<br>Corsair K95 RGB<br>Corsair K95 RGB PLATINUM<br>Corsair K95 RGB PLATINUM SE<br>Corsair K95 RGB PLATINUM XT<br>Corsair Katar Pro<br>Corsair Katar Pro V2<br>Corsair Katar Pro XT<br>Corsair M55 RGB PRO<br>Corsair M65<br>Corsair M65 PRO<br>Corsair M65 RGB Elite<br>Corsair M65 RGB Ultra Wired<br>Corsair M65 RGB Ultra Wireless (Wired)<br>Corsair M75 Gaming Mouse<br>Corsair M75 Wireless<br>Corsair M75 Wireless (Wired)<br>Corsair MM700<br>Corsair MM700 3XL<br>Corsair MM800 RGB Polaris<br>Corsair Nightsword<br>Corsair Sabre RGB<br>Corsair Sabre RGB Optical<br>Corsair Scimitar Elite RGB<br>Corsair Scimitar PRO RGB<br>Corsair Scimitar RGB<br>Corsair Slipstream Wireless Receiver HW<br>Corsair Slipstream Wireless Receiver SW<br>Corsair ST100 RGB<br>Corsair Strafe<br>Corsair Strafe MK.2<br>Corsair Strafe Red<br>Corsair Void Pro USB<br>Corsair Void Pro Wireless |
-| USB devices | Known problem | Corsair 1000D Obsidian<br>Corsair Commander Core<br>Corsair Commander Core XT<br>Corsair Commander Pro<br>Corsair Lighting Node Core<br>Corsair Lighting Node Pro<br>Corsair LS100 Lighting Kit<br>Corsair LT100<br>Corsair SPEC OMEGA RGB |
+| USB devices | Built in, untested | Corsair 1000D Obsidian<br>Corsair Commander Pro<br>Corsair Dark Core RGB Pro SE (Wired)<br>Corsair Dark Core RGB SE (Wired)<br>Corsair Glaive RGB<br>Corsair Glaive RGB PRO<br>Corsair Harpoon RGB<br>Corsair Harpoon RGB PRO<br>Corsair Harpoon Wireless (Wired)<br>Corsair Hydro H100i Elite<br>Corsair Hydro H100i Elite White<br>Corsair Hydro H100i Platinum<br>Corsair Hydro H100i Platinum SE<br>Corsair Hydro H100i Pro XT<br>Corsair Hydro H100i Pro XT v2<br>Corsair Hydro H115i Elite<br>Corsair Hydro H115i Platinum<br>Corsair Hydro H115i Pro XT<br>Corsair Hydro H150i Elite<br>Corsair Hydro H150i Elite White<br>Corsair Hydro H150i Pro XT<br>Corsair Hydro H60i Pro XT<br>Corsair iCUE Link System Hub<br>Corsair Ironclaw RGB<br>Corsair Ironclaw Wireless (Wired)<br>Corsair Ironclaw Wireless SE<br>Corsair Ironclaw Wireless SE (Wired)<br>Corsair K100 MX Red<br>Corsair K100 RGB Optical<br>Corsair K55 RGB<br>Corsair K55 RGB PRO<br>Corsair K55 RGB PRO XT<br>Corsair K57 RGB (Wired)<br>Corsair K60 RGB PRO<br>Corsair K60 RGB PRO Low Profile<br>Corsair K60 RGB PRO SE<br>Corsair K60 RGB PRO TKL Black<br>Corsair K60 RGB PRO TKL White<br>Corsair K65 LUX RGB<br>Corsair K65 Mini<br>Corsair K65 RGB<br>Corsair K65 RGB RAPIDFIRE<br>Corsair K68 RED<br>Corsair K68 RED SHADOW<br>Corsair K68 RGB<br>Corsair K70 Core RGB<br>Corsair K70 Core RGB TKL<br>Corsair K70 LUX<br>Corsair K70 LUX RGB<br>Corsair K70 PRO MINI WIRELESS Black<br>Corsair K70 PRO MINI WIRELESS White<br>Corsair K70 PRO OPX White<br>Corsair K70 RGB<br>Corsair K70 RGB MK.2<br>Corsair K70 RGB MK.2 Low Profile<br>Corsair K70 RGB MK.2 SE<br>Corsair K70 RGB PRO<br>Corsair K70 RGB PRO Optomechanical<br>Corsair K70 RGB PRO V2<br>Corsair K70 RGB RAPIDFIRE<br>Corsair K70 RGB TKL<br>Corsair K70 RGB TKL Champion Series<br>Corsair K95 RGB<br>Corsair K95 RGB PLATINUM<br>Corsair K95 RGB PLATINUM SE<br>Corsair K95 RGB PLATINUM XT<br>Corsair Katar Pro<br>Corsair Katar Pro V2<br>Corsair Katar Pro XT<br>Corsair Lighting Node Core<br>Corsair Lighting Node Pro<br>Corsair LS100 Lighting Kit<br>Corsair LT100<br>Corsair M55 RGB PRO<br>Corsair M65<br>Corsair M65 PRO<br>Corsair M65 RGB Elite<br>Corsair M65 RGB Ultra Wired<br>Corsair M65 RGB Ultra Wireless (Wired)<br>Corsair M75 Gaming Mouse<br>Corsair M75 Wireless<br>Corsair M75 Wireless (Wired)<br>Corsair MM700<br>Corsair MM700 3XL<br>Corsair MM800 RGB Polaris<br>Corsair Nightsword<br>Corsair Sabre RGB<br>Corsair Sabre RGB Optical<br>Corsair Scimitar Elite RGB<br>Corsair Scimitar PRO RGB<br>Corsair Scimitar RGB<br>Corsair Slipstream Wireless Receiver HW<br>Corsair Slipstream Wireless Receiver SW<br>Corsair SPEC OMEGA RGB<br>Corsair ST100 RGB<br>Corsair Strafe<br>Corsair Strafe MK.2<br>Corsair Strafe Red<br>Corsair Void Pro USB<br>Corsair Void Pro Wireless |
+| USB devices | Extended engine | Corsair Commander Core<br>Corsair Commander Core XT |
 
 ### Cougar
 
@@ -428,15 +412,14 @@ For these devices, try turning off **experimental devices** in Settings with **E
 
 | Type | Status | Models |
 | --- | --- | --- |
-| USB devices | Known problem | LG 27GN950-B Monitor |
+| USB devices | Built in, untested | LG 27GN950-B Monitor |
 
 ### Lian Li
 
 | Type | Status | Models |
 | --- | --- | --- |
 | USB devices | Built in, untested | Lian Li O11 Dynamic - Razer Edition |
-| USB devices | Known problem | Lian Li Strimer L Connect<br>Lian Li Uni Hub - AL<br>Lian Li Uni Hub - AL V2<br>Lian Li Uni Hub - SL<br>Lian Li Uni Hub - SL Infinity<br>Lian Li Uni Hub - SL V2<br>Lian Li Uni Hub - SL V2 v0.5 |
-| USB devices | Extended engine | Lian Li GA II Trinity<br>Lian Li GA II Trinity Performance |
+| USB devices | Extended engine | Lian Li GA II Trinity<br>Lian Li GA II Trinity Performance<br>Lian Li Strimer L Connect<br>Lian Li Uni Hub - AL<br>Lian Li Uni Hub - AL V2<br>Lian Li Uni Hub - SL<br>Lian Li Uni Hub - SL Infinity<br>Lian Li Uni Hub - SL V2<br>Lian Li Uni Hub - SL V2 v0.5 |
 
 ### LightSalt
 
@@ -670,7 +653,7 @@ For these devices, try turning off **experimental devices** in Settings with **E
 | Type | Status | Models |
 | --- | --- | --- |
 | USB devices | Built in, untested | SteelSeries Rival 3 |
-| USB devices | Known problem | SteelSeries Aerox 3 CS2 Dragon Lore Edition Wireless<br>SteelSeries Aerox 3 CS2 Dragon Lore Edition Wireless Wired<br>SteelSeries Aerox 3 Wired<br>SteelSeries Aerox 3 Wireless<br>SteelSeries Aerox 3 Wireless Gen 2<br>SteelSeries Aerox 3 Wireless Wired<br>SteelSeries Aerox 5 Destiny 2 Edition Wireless<br>SteelSeries Aerox 5 Destiny 2 Edition Wireless Wired<br>SteelSeries Aerox 5 Diablo IV Edition Wireless<br>SteelSeries Aerox 5 Diablo IV Edition Wireless Wired<br>SteelSeries Aerox 5 Wired<br>SteelSeries Aerox 5 Wireless<br>SteelSeries Aerox 5 Wireless Wired<br>SteelSeries Aerox 9 Wireless<br>SteelSeries Aerox 9 Wireless Wired<br>SteelSeries Apex (OG)/Apex Fnatic<br>SteelSeries Apex 3<br>SteelSeries Apex 3 TKL<br>SteelSeries Apex 350<br>SteelSeries Apex 5<br>SteelSeries Apex 7<br>SteelSeries Apex 7 TKL<br>SteelSeries Apex 9 Mini<br>SteelSeries Apex 9 TKL<br>SteelSeries Apex M750<br>SteelSeries Apex Pro<br>SteelSeries Apex Pro 3<br>SteelSeries Apex Pro TKL<br>SteelSeries Apex Pro TKL 2023 Wired<br>SteelSeries Apex Pro TKL 2023 Wireless<br>SteelSeries Apex Pro TKL Gen 3 Wired<br>SteelSeries Apex Pro TKL Gen 3 Wireless<br>SteelSeries Arctis 5<br>SteelSeries Arctis Nova 3<br>SteelSeries QCK Prism Cloth 3XL<br>SteelSeries QCK Prism Cloth 4XL<br>SteelSeries QCK Prism Cloth 5XL<br>SteelSeries QCK Prism Cloth Medium<br>SteelSeries QCK Prism Cloth XL<br>SteelSeries QCK Prism Cloth XL CS:GO Neo Noir Ed.<br>SteelSeries QCK Prism Cloth XL CS:GO Neon Rider Ed.<br>SteelSeries QCK Prism Cloth XL Destiny 2 Lightfall Ed.<br>SteelSeries QCK Prism Cloth XL Destiny Ed.<br>SteelSeries Rival 100<br>SteelSeries Rival 100 DotA 2 Edition<br>SteelSeries Rival 105<br>SteelSeries Rival 106<br>SteelSeries Rival 110<br>SteelSeries Rival 3 (Old Firmware)<br>SteelSeries Rival 3 Wireless<br>SteelSeries Rival 300<br>SteelSeries Rival 300 Black Ops Edition<br>SteelSeries Rival 300 CS:GO Fade Edition<br>SteelSeries Rival 300 CS:GO Fade Edition (stm32)<br>SteelSeries Rival 300 CS:GO Hyperbeast Edition<br>SteelSeries Rival 300 Dota 2 Edition<br>SteelSeries Rival 300 HP Omen Edition<br>SteelSeries Rival 310<br>SteelSeries Rival 310 CS:GO Howl Edition<br>SteelSeries Rival 310 PUBG Edition<br>SteelSeries Rival 5<br>SteelSeries Rival 600<br>SteelSeries Rival 600 Dota 2 Edition<br>SteelSeries Rival 650<br>SteelSeries Rival 650 Wireless<br>SteelSeries Rival 700<br>SteelSeries Rival 710<br>SteelSeries Sensei 310<br>SteelSeries Sensei TEN<br>SteelSeries Sensei TEN CS:GO Neon Rider Edition<br>SteelSeries Siberia 350 |
+| USB devices | Extended engine | SteelSeries Aerox 3 CS2 Dragon Lore Edition Wireless<br>SteelSeries Aerox 3 CS2 Dragon Lore Edition Wireless Wired<br>SteelSeries Aerox 3 Wired<br>SteelSeries Aerox 3 Wireless<br>SteelSeries Aerox 3 Wireless Gen 2<br>SteelSeries Aerox 3 Wireless Wired<br>SteelSeries Aerox 5 Destiny 2 Edition Wireless<br>SteelSeries Aerox 5 Destiny 2 Edition Wireless Wired<br>SteelSeries Aerox 5 Diablo IV Edition Wireless<br>SteelSeries Aerox 5 Diablo IV Edition Wireless Wired<br>SteelSeries Aerox 5 Wired<br>SteelSeries Aerox 5 Wireless<br>SteelSeries Aerox 5 Wireless Wired<br>SteelSeries Aerox 9 Wireless<br>SteelSeries Aerox 9 Wireless Wired<br>SteelSeries Apex (OG)/Apex Fnatic<br>SteelSeries Apex 3<br>SteelSeries Apex 3 TKL<br>SteelSeries Apex 350<br>SteelSeries Apex 5<br>SteelSeries Apex 7<br>SteelSeries Apex 7 TKL<br>SteelSeries Apex 9 Mini<br>SteelSeries Apex 9 TKL<br>SteelSeries Apex M750<br>SteelSeries Apex Pro<br>SteelSeries Apex Pro 3<br>SteelSeries Apex Pro TKL<br>SteelSeries Apex Pro TKL 2023 Wired<br>SteelSeries Apex Pro TKL 2023 Wireless<br>SteelSeries Apex Pro TKL Gen 3 Wired<br>SteelSeries Apex Pro TKL Gen 3 Wireless<br>SteelSeries Arctis 5<br>SteelSeries Arctis Nova 3<br>SteelSeries QCK Prism Cloth 3XL<br>SteelSeries QCK Prism Cloth 4XL<br>SteelSeries QCK Prism Cloth 5XL<br>SteelSeries QCK Prism Cloth Medium<br>SteelSeries QCK Prism Cloth XL<br>SteelSeries QCK Prism Cloth XL CS:GO Neo Noir Ed.<br>SteelSeries QCK Prism Cloth XL CS:GO Neon Rider Ed.<br>SteelSeries QCK Prism Cloth XL Destiny 2 Lightfall Ed.<br>SteelSeries QCK Prism Cloth XL Destiny Ed.<br>SteelSeries Rival 100<br>SteelSeries Rival 100 DotA 2 Edition<br>SteelSeries Rival 105<br>SteelSeries Rival 106<br>SteelSeries Rival 110<br>SteelSeries Rival 3 (Old Firmware)<br>SteelSeries Rival 3 Wireless<br>SteelSeries Rival 300<br>SteelSeries Rival 300 Black Ops Edition<br>SteelSeries Rival 300 CS:GO Fade Edition<br>SteelSeries Rival 300 CS:GO Fade Edition (stm32)<br>SteelSeries Rival 300 CS:GO Hyperbeast Edition<br>SteelSeries Rival 300 Dota 2 Edition<br>SteelSeries Rival 300 HP Omen Edition<br>SteelSeries Rival 310<br>SteelSeries Rival 310 CS:GO Howl Edition<br>SteelSeries Rival 310 PUBG Edition<br>SteelSeries Rival 5<br>SteelSeries Rival 600<br>SteelSeries Rival 600 Dota 2 Edition<br>SteelSeries Rival 650<br>SteelSeries Rival 650 Wireless<br>SteelSeries Rival 700<br>SteelSeries Rival 710<br>SteelSeries Sensei 310<br>SteelSeries Sensei TEN<br>SteelSeries Sensei TEN CS:GO Neon Rider Edition<br>SteelSeries Siberia 350 |
 
 ### Tecknet
 
@@ -742,8 +725,7 @@ For these devices, try turning off **experimental devices** in Settings with **E
 
 | Type | Status | Models |
 | --- | --- | --- |
-| USB devices | Known problem | Wooting One (Legacy)<br>Wooting Two (Legacy) |
-| USB devices | Extended engine | Wooting 60HE<br>Wooting 60HE (ARM)<br>Wooting 60HE+<br>Wooting 60HEv2<br>Wooting 80HE<br>Wooting One<br>Wooting Two<br>Wooting Two HE<br>Wooting Two HE (ARM)<br>Wooting Two Lekker Edition<br>Wooting UwU RGB |
+| USB devices | Extended engine | Wooting 60HE<br>Wooting 60HE (ARM)<br>Wooting 60HE+<br>Wooting 60HEv2<br>Wooting 80HE<br>Wooting One<br>Wooting One (Legacy)<br>Wooting Two<br>Wooting Two (Legacy)<br>Wooting Two HE<br>Wooting Two HE (ARM)<br>Wooting Two Lekker Edition<br>Wooting UwU RGB |
 
 ### XPG
 
