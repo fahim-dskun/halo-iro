@@ -499,7 +499,7 @@ impl<T: GpuI2cTransport> RgbDevice for GpuDriver<T> {
             brightness,
             speed,
         };
-        match self.protocol {
+        match &self.protocol {
             GpuProtocol::MsiBlackwell(bw) => {
                 bw.handoff_on_quit(&mut self.bus, self.index, &mut self.cadence, &scene)
             }
@@ -664,11 +664,55 @@ fn detect_policy<T: GpuI2cTransport + Clone + 'static>(
 }
 
 pub fn detect(log: &mut Vec<String>) -> Vec<Box<dyn RgbDevice>> {
-    detect_configured(log, true)
+    detect_configured(log, true, &[])
+}
+
+/// A graphics card plugin file for this card. Each protocol only applies to its own brand.
+fn gpu_plugin<'a>(
+    plugins: &'a [crate::plugin_loader::DevicePluginManifest],
+    gpu: &DetectedNvidiaGpu,
+) -> Option<&'a crate::plugin_loader::DevicePluginManifest> {
+    use crate::plugin_loader::PluginProtocol;
+    if pci_vendor(gpu) != NVIDIA_VENDOR_ID {
+        return None;
+    }
+    let (dev, subven, subdev) = (
+        pci_device(gpu),
+        pci_subsystem_vendor(gpu),
+        pci_subsystem_device(gpu),
+    );
+    plugins.iter().find(|p| match p.protocol {
+        PluginProtocol::MsiBlackwell => {
+            subven == 0x1462 && p.matches_pci(&p.protocol, dev, subven, subdev)
+        }
+        PluginProtocol::PnyBlackwell => {
+            subven == 0x196e && p.matches_pci(&p.protocol, dev, subven, subdev)
+        }
+        _ => false,
+    })
+}
+
+impl<T: GpuI2cTransport + Clone> GpuDriver<T> {
+    fn probe_plugin(
+        bus: T,
+        gpu: &DetectedNvidiaGpu,
+        p: &crate::plugin_loader::DevicePluginManifest,
+    ) -> Result<Self, DeviceError> {
+        use crate::plugin_loader::PluginProtocol;
+        match p.protocol {
+            PluginProtocol::MsiBlackwell => MsiBlackwellController::probe_plugin(bus, gpu, p),
+            PluginProtocol::PnyBlackwell => PnyBlackwellController::probe_plugin(bus, gpu, p),
+            _ => Err(DeviceError::Io("Not a graphics card plugin".into())),
+        }
+    }
 }
 
 #[cfg(windows)]
-pub fn detect_configured(log: &mut Vec<String>, experimental: bool) -> Vec<Box<dyn RgbDevice>> {
+pub fn detect_configured(
+    log: &mut Vec<String>,
+    experimental: bool,
+    plugins: &[crate::plugin_loader::DevicePluginManifest],
+) -> Vec<Box<dyn RgbDevice>> {
     use halo_bus_nvapi::{AmdSession, Session};
     let mut devices: Vec<Box<dyn RgbDevice>> = Vec::new();
     match Session::open() {
@@ -678,6 +722,16 @@ pub fn detect_configured(log: &mut Vec<String>, experimental: bool) -> Vec<Box<d
             }
             for g in &s.gpus {
                 let id = format_pci_id(g);
+                if let Some(p) = gpu_plugin(plugins, g).filter(|_| experimental) {
+                    match GpuDriver::probe_plugin(s.clone(), g, p) {
+                        Ok(d) => {
+                            log.push(format!("{id} qualified from plugin file: {}", p.name));
+                            devices.push(Box::new(d));
+                            continue;
+                        }
+                        Err(e) => log.push(format!("{id} plugin {} - {e}", p.name)),
+                    }
+                }
                 match GpuDriver::probe_configured(s.clone(), g, experimental) {
                     Ok(d) => {
                         let desc = d.descriptor();
@@ -721,7 +775,11 @@ pub fn detect_configured(log: &mut Vec<String>, experimental: bool) -> Vec<Box<d
 }
 
 #[cfg(not(windows))]
-pub fn detect_configured(_: &mut Vec<String>, _: bool) -> Vec<Box<dyn RgbDevice>> {
+pub fn detect_configured(
+    _: &mut Vec<String>,
+    _: bool,
+    _: &[crate::plugin_loader::DevicePluginManifest],
+) -> Vec<Box<dyn RgbDevice>> {
     vec![]
 }
 
@@ -1188,6 +1246,7 @@ mod tests {
             GpuProtocol::MsiBlackwell(MsiBlackwellController {
                 addr: 0x68,
                 layout: msi_blackwell::BlackwellLayout::GamingTrio,
+                custom: None,
             })
         ));
 
@@ -1278,5 +1337,57 @@ mod tests {
             .map(|led| (0x60, vec![2], Some(vec![6, 255, led, 0, 18, 52, 86])))
             .collect();
         assert_eq!(driver.bus.events, expected);
+    }
+
+    #[test]
+    fn graphics_card_plugins_only_apply_to_their_brand_and_set_the_wiring() {
+        let msi: crate::plugin_loader::DevicePluginManifest = serde_json::from_str(
+            r#"{"name":"MSI RTX 5070 Test","protocol":"msi_blackwell","pci_device":"0x2f04","pci_subdevice":"0x5399","wire_indices":[3,0]}"#,
+        )
+        .unwrap();
+        let pny: crate::plugin_loader::DevicePluginManifest = serde_json::from_str(
+            r#"{"name":"PNY RTX 5070 Test","protocol":"pny_blackwell","pci_device":"0x2f04","pci_subdevice":"0x5399","wire_indices":[2,18]}"#,
+        )
+        .unwrap();
+        let plugins = [msi, pny];
+        let msi_card = gpu(0x2f0410de, 0x53991462);
+        let pny_card = gpu(0x2f0410de, 0x5399196e);
+        let other = gpu(0x2f0410de, 0x53991043);
+        assert_eq!(
+            gpu_plugin(&plugins, &msi_card).unwrap().name,
+            "MSI RTX 5070 Test"
+        );
+        assert_eq!(
+            gpu_plugin(&plugins, &pny_card).unwrap().name,
+            "PNY RTX 5070 Test"
+        );
+        assert!(gpu_plugin(&plugins, &other).is_none());
+
+        let mut bus = MockBus::default();
+        bus.reads.insert((0x68, vec![0x06]), vec![0x00]);
+        let d = GpuDriver::probe_plugin(bus, &msi_card, &plugins[0]).unwrap();
+        assert_eq!(d.descriptor().model, "MSI RTX 5070 Test");
+        assert_eq!(d.descriptor().channels[0].default_led_count, 2);
+        let GpuProtocol::MsiBlackwell(bw) = &d.protocol else {
+            panic!("expected MsiBlackwell");
+        };
+        let pkt = bw.led_packet(&[Color::new(1, 2, 3), Color::new(4, 5, 6)]);
+        assert_eq!(pkt.len(), 1 + 4 * 5);
+        assert_eq!(&pkt[1..6], &[0, 4, 5, 6, 1]);
+        assert_eq!(&pkt[16..21], &[3, 1, 2, 3, 1]);
+
+        let mut bus = MockBus::default();
+        bus.reads.insert((0x60, vec![0x82]), vec![0x00]);
+        let mut d = GpuDriver::probe_plugin(bus, &pny_card, &plugins[1]).unwrap();
+        d.write_channel(0, &[Color::new(9, 9, 9), Color::new(7, 7, 7)])
+            .unwrap();
+        let writes: Vec<_> = d
+            .bus
+            .events
+            .iter()
+            .filter_map(|(_, r, w)| Some((r.clone(), w.clone()?)))
+            .collect();
+        assert!(writes.contains(&(vec![0x02], vec![0x09, 0xff, 2, 0, 9, 9, 9])));
+        assert!(writes.contains(&(vec![0x04], vec![0x09, 0xff, 1, 0, 7, 7, 7])));
     }
 }

@@ -1,6 +1,11 @@
 //! Volatile static effects for verified HID collections and feature pages.
-use halo_core_types::{ChannelInfo, Color, DeviceBus, DeviceDescriptor, DeviceError, RgbDevice};
+use crate::plugin_loader::{DevicePluginManifest, PluginProtocol};
+use halo_core_types::{
+    ChannelInfo, Color, DeviceBus, DeviceCategory, DeviceDescriptor, DeviceError, Point2D,
+    RgbDevice,
+};
 use hidapi::{DeviceInfo, HidApi, HidDevice};
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 fn error(e: impl std::fmt::Display) -> DeviceError {
@@ -13,8 +18,11 @@ fn output(h: &HidDevice, p: &[u8]) -> Result<(), DeviceError> {
     Ok(())
 }
 fn chroma(class: u8, command: u8, args: &[u8]) -> [u8; 91] {
+    chroma_tx(0xff, class, command, args)
+}
+fn chroma_tx(tx: u8, class: u8, command: u8, args: &[u8]) -> [u8; 91] {
     let mut p = [0; 91];
-    p[2] = 0xff;
+    p[2] = tx;
     p[6] = args.len() as u8;
     p[7] = class;
     p[8] = command;
@@ -114,6 +122,8 @@ enum Protocol {
     RazerMatrix {
         rows: usize,
         cols: usize,
+        /// Set by a plugin file: transaction ID and the matrix cell of each LED.
+        plugin: Option<(u8, Vec<u16>)>,
     },
     RazerArgb {
         channels: usize,
@@ -135,6 +145,92 @@ struct Device {
     handle: Mutex<HidDevice>,
     protocol: Protocol,
     descriptor: DeviceDescriptor,
+    positions: Vec<Point2D>,
+    category: Option<DeviceCategory>,
+}
+/// A `razer_matrix` plugin file naming this HID collection.
+fn razer_plugin<'a>(
+    plugins: &'a [DevicePluginManifest],
+    d: &DeviceInfo,
+) -> Option<&'a DevicePluginManifest> {
+    plugins.iter().find(|p| {
+        p.matches_usb(&PluginProtocol::RazerMatrix, d.vendor_id(), d.product_id())
+            && p.interface.is_none_or(|i| i == d.interface_number())
+            && (p.usage_page.is_none() || p.usage_page_u16() == Some(d.usage_page()))
+            && (p.usage.is_none() || p.usage_u16() == Some(d.usage()))
+    })
+}
+/// Open a Razer matrix described by a plugin file.
+fn open_plugin(h: HidDevice, p: &DevicePluginManifest) -> Result<Device, DeviceError> {
+    let tx = p.transaction_id_u8().unwrap_or(0xff);
+    let r = razer_exchange(&h, &chroma_tx(tx, 0, 0x81, &[0, 0]))?;
+    if r[9] == 0 || r[9] == 255 {
+        return Err(error("Invalid Chroma firmware"));
+    }
+    let [cols, rows] = p
+        .grid_size
+        .ok_or_else(|| error("Plugin has no grid_size"))?;
+    let wire = p.wire_slots();
+    let mode = p
+        .sync_mode
+        .unwrap_or(halo_core_types::DeviceSyncMode::FullDynamic);
+    Ok(Device {
+        handle: Mutex::new(h),
+        protocol: Protocol::RazerMatrix {
+            rows: rows.into(),
+            cols: cols.into(),
+            plugin: Some((tx, wire.clone())),
+        },
+        descriptor: DeviceDescriptor {
+            is_webhid_peripheral: true,
+            default_sync_mode: mode,
+            id: format!("razer-plugin-{}", p.effective_id()),
+            vendor: p.vendor.clone(),
+            model: p.name.clone(),
+            bus: DeviceBus::UsbHid,
+            requires_pawnio: false,
+            fully_supported: true,
+            channels: vec![ChannelInfo {
+                default_sync_mode: mode,
+                index: 0,
+                hardware_label: p.name.clone(),
+                default_led_count: wire.len(),
+                max_led_count: wire.len(),
+                requires_user_mapping: false,
+                resizable: false,
+            }],
+        },
+        positions: p.layout_positions(),
+        category: (p.category != DeviceCategory::Other).then_some(p.category),
+    })
+}
+/// One Chroma report per matrix row, then the frame commit.
+fn razer_plugin_frames(
+    tx: u8,
+    rows: usize,
+    cols: usize,
+    wire: &[u16],
+    leds: &[Color],
+) -> Vec<[u8; 91]> {
+    let mut cells = vec![Color::BLACK; rows * cols];
+    for (&slot, &c) in wire.iter().zip(leds) {
+        if let Some(cell) = cells.get_mut(usize::from(slot)) {
+            *cell = c;
+        }
+    }
+    let mut out: Vec<[u8; 91]> = cells
+        .chunks(cols)
+        .enumerate()
+        .map(|(row, line)| {
+            let mut args = vec![0x00, 0x00, row as u8, 0, (cols - 1) as u8];
+            for c in line {
+                args.extend_from_slice(&[c.r, c.g, c.b]);
+            }
+            chroma_tx(tx, 0x0f, 0x03, &args)
+        })
+        .collect();
+    out.push(chroma_tx(tx, 0x0f, 0x02, &[0x00, 0x00, 0x08, 0x00, 0x01]));
+    out
 }
 fn candidate(vid: u16, pid: u16, iface: i32, page: u16, usage: u16) -> bool {
     if crate::filtered_reason(vid, pid).is_some() {
@@ -208,7 +304,11 @@ fn open(api: &HidApi, d: &DeviceInfo) -> Result<Device, DeviceError> {
                     resizable: false,
                 }];
                 (
-                    Protocol::RazerMatrix { rows: 6, cols: 22 },
+                    Protocol::RazerMatrix {
+                        rows: 6,
+                        cols: 22,
+                        plugin: None,
+                    },
                     Some(std::mem::take(&mut chs)),
                 )
             } else {
@@ -278,6 +378,8 @@ fn open(api: &HidApi, d: &DeviceInfo) -> Result<Device, DeviceError> {
             fully_supported: true,
             channels,
         },
+        positions: Vec::new(),
+        category: None,
     })
 }
 fn rival(zone: u8, c: Color) -> [u8; 8] {
@@ -286,6 +388,9 @@ fn rival(zone: u8, c: Color) -> [u8; 8] {
 impl RgbDevice for Device {
     fn category(&self) -> Option<halo_core_types::DeviceCategory> {
         use halo_core_types::DeviceCategory as Category;
+        if self.category.is_some() {
+            return self.category;
+        }
         if matches!(&self.protocol, Protocol::RazerArgb { .. }) {
             return Some(Category::LedStrip);
         }
@@ -328,6 +433,9 @@ impl RgbDevice for Device {
     fn descriptor(&self) -> &DeviceDescriptor {
         &self.descriptor
     }
+    fn physical_positions(&self) -> &[Point2D] {
+        &self.positions
+    }
     fn write_channel(&mut self, i: usize, leds: &[Color]) -> Result<(), DeviceError> {
         let info = self
             .descriptor
@@ -343,7 +451,20 @@ impl RgbDevice for Device {
                 let c = leds[0];
                 razer_exchange(h, &chroma(3, 0x0a, &[6, c.r, c.g, c.b]))?;
             }
-            Protocol::RazerMatrix { rows, cols } => {
+            Protocol::RazerMatrix {
+                rows,
+                cols,
+                plugin: Some((tx, wire)),
+            } => {
+                for report in razer_plugin_frames(*tx, *rows, *cols, wire, leds) {
+                    razer_exchange(h, &report)?;
+                }
+            }
+            Protocol::RazerMatrix {
+                rows,
+                cols,
+                plugin: None,
+            } => {
                 let step = (*cols).min(22);
                 for r in 0..*rows {
                     let mut args = vec![0x00, 0x00, r as u8, 0, (step - 1) as u8];
@@ -438,9 +559,44 @@ impl RgbDevice for Device {
         Ok(())
     }
 }
-pub fn discover(api: &HidApi, yielded: &impl Fn(u16, u16) -> bool) -> Vec<Box<dyn RgbDevice>> {
-    api.device_list()
+pub fn discover(
+    api: &HidApi,
+    yielded: &impl Fn(u16, u16) -> bool,
+    plugins: &[DevicePluginManifest],
+) -> Vec<Box<dyn RgbDevice>> {
+    // A plugin file replaces the built-in Razer handling for its device.
+    let mut out: Vec<Box<dyn RgbDevice>> = Vec::new();
+    let mut opened: HashSet<(u16, u16)> = HashSet::new();
+    for d in api.device_list() {
+        let pair = (d.vendor_id(), d.product_id());
+        if opened.contains(&pair) || yielded(pair.0, pair.1) {
+            continue;
+        }
+        let Some(p) = razer_plugin(plugins, d) else {
+            continue;
+        };
+        match d
+            .open_device(api)
+            .map_err(error)
+            .and_then(|h| open_plugin(h, p))
+        {
+            Ok(dev) => {
+                opened.insert(pair);
+                out.push(Box::new(dev));
+            }
+            Err(e) => eprintln!(
+                "Razer plugin {} on {:04x}:{:04x} interface {}: {e}",
+                p.name,
+                pair.0,
+                pair.1,
+                d.interface_number()
+            ),
+        }
+    }
+    let builtin = api
+        .device_list()
         .filter(|d| !yielded(d.vendor_id(), d.product_id()))
+        .filter(|d| !opened.contains(&(d.vendor_id(), d.product_id())))
         .filter(|i| {
             candidate(
                 i.vendor_id(),
@@ -461,8 +617,9 @@ pub fn discover(api: &HidApi, yielded: &impl Fn(u16, u16) -> bool) -> Vec<Box<dy
                 );
                 None
             }
-        })
-        .collect()
+        });
+    out.extend(builtin);
+    out
 }
 pub fn test(vendor: u16) -> Result<(), DeviceError> {
     let api = HidApi::new().map_err(error)?;
@@ -589,5 +746,23 @@ mod tests {
         }
         assert!(candidate(0x054c, 0x0ce6, 0, 1, 5));
         assert_eq!(crc32_ieee(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
+    fn razer_plugin_frames_use_the_files_grid_and_transaction_id() {
+        let red = Color::new(255, 0, 0);
+        let blue = Color::new(0, 0, 255);
+        let frames = razer_plugin_frames(0x1f, 2, 3, &[4, 0], &[red, blue]);
+        assert_eq!(frames.len(), 3);
+        for f in &frames {
+            assert_eq!(f[2], 0x1f);
+            assert_eq!(f[89], f[3..89].iter().fold(0, |v, x| v ^ x));
+        }
+        // Row 0: blue in column 0. Row 1: red in column 1 (cell 4).
+        assert_eq!(&frames[0][7..14], &[0x0f, 0x03, 0, 0, 0, 0, 2]);
+        assert_eq!(&frames[0][14..17], &[0, 0, 255]);
+        assert_eq!(frames[1][11], 1);
+        assert_eq!(&frames[1][17..20], &[255, 0, 0]);
+        assert_eq!(&frames[2][7..9], &[0x0f, 0x02]);
     }
 }

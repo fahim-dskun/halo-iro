@@ -74,7 +74,7 @@ At startup, **Smart Conflict Guard** checks for other RGB apps and Windows Dynam
 
 Look up your model in the [supported devices list](docs/supported-devices.md), which also marks what has been confirmed on real hardware. The [device gap list](docs/device-gaps.md) shows the USB families that halo-iro doesn't support yet. A catalog match alone doesn't guarantee control. Single-zone hardware shows one color. Keep **Static Only** on for devices that flicker or write changes to onboard memory. Settings also lets you disable experimental devices.
 
-**Smart Conflict Guard** lists other RGB programs that might be using the same hardware. You can yield a USB device, ask the other program to close or ignore a match. See the [hardware notes](docs/HARDWARE_PLAYBOOK.md) for probe details and protocol references. The daemon also reads device descriptors from `%APPDATA%\halo-iro\plugins`.
+**Smart Conflict Guard** lists other RGB programs that might be using the same hardware. You can yield a USB device, ask the other program to close or ignore a match. See the [hardware notes](docs/HARDWARE_PLAYBOOK.md) for probe details and protocol references. The daemon also reads [device plugin files](docs/device-plugins.md) from `%APPDATA%\halo-iro\plugins`, which add layouts for QMK keyboards, Razer devices and MSI or PNY graphics cards.
 
 ## Everyday controls
 

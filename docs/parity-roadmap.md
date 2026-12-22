@@ -29,7 +29,7 @@ Baseline references audited:
 | Feature Area | OpenRGB / SignalRGB Capability | Current `halo-iro` Status | Action |
 | :--- | :--- | :--- | :--- |
 | **Async Bus Decoupling** | SignalRGB independent device threads (~28–60 FPS); OpenRGB SDK direct mode | **Implemented:** Per-device `DeviceWorkerHandle` threads with single-slot coalescing; GPU/SMBus never stall 60 FPS HID | Verified |
-| **Data-Driven Device Plugins** | SignalRGB JS plugins with `[x, y]` grid coordinates + VID/PID/PCI binding | **Partial:** `%APPDATA%\halo-iro\plugins\*.json` loads and validates manifests, but only the `hyperx_planar` protocol drives a device. `qmk_via`, `razer_matrix`, `msi_blackwell` and `pny_blackwell` are accepted and then ignored | **Open:** connect the other four protocols |
+| **Data-Driven Device Plugins** | SignalRGB JS plugins with `[x, y]` grid coordinates + VID/PID/PCI binding | **Implemented:** `%APPDATA%\halo-iro\plugins\*.json` drives HyperX planar keyboards, QMK/VIA layouts, Razer Chroma matrices and MSI/PNY RTX 50-series cards. See [device plugin files](device-plugins.md) | Maintained |
 | **Canvas & Zone Management** | Free pan/zoom, Canvas Lock toggle, Individual Device Lock, Mirror/Rotate/Scale, LED Count Calibration Wizard, Per-LED Brush/Fill/Gradient/Eyedropper, `Full Animation` vs `Static Only` | **Implemented:** Full parity across canvas, studio, lock toggles, calibration, and sync modes | Maintained |
 | **Effect Library** | Built-in gradients, waves, stars, music, screen mirror, Neon Shift, Plasma, Fire/Ember, Digital Rain | **Implemented:** `HaloIro`, `HaloIroV2`, `PastelDiffusion`, `RainbowCycle`, `SpectrumWave`, `BreathingHalo`, `SolidColor`, `StaticColor`, `AuroraDrift`, `WarmCandle`, `Starlight`, `ColorShift`, `NeonShift`, `PlasmaFlow`, `FireEmber`, `DigitalRain`, `AmbientScreen`, `Music`, plus painted `CustomLeds` | Maintained |
 | **Screen Ambience** | Real-time display grid sampling + Picture Modes (`Standard`, `Vivid`, `Cinema`), smoothing/blur | **Implemented:** DXGI/GDI capture grid, `Standard`/`Vivid`/`Cinema` picture modes, frame smoothing, static 5s ambient filter | Maintained |
@@ -47,4 +47,4 @@ Baseline references audited:
 - [x] **Phase 3:** New effects (`NeonShift`, `PlasmaFlow`, `FireEmber`, `DigitalRain`), `AmbientScreen` picture modes, expanded `conflict-guard` rules, CLI + UI wiring + `discover_network_lights` Scan LAN button
 - [x] **Phase 4:** Full workspace formatting/clippy/test verification, live RTX 5070 hardware test, release packaging into `release-out/`
 - [ ] **Phase 5:** OpenRGB USB family ports, tracked in the [device gap list](device-gaps.md)
-- [ ] **Phase 6:** Open items from the tables above: remaining plugin protocols, Yeelight music mode, SMBus motherboards, ASRock and MSI Lovelace GPUs
+- [ ] **Phase 6:** Open items from the tables above: Yeelight music mode, SMBus motherboards, ASRock and MSI Lovelace GPUs
