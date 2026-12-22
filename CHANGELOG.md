@@ -9,6 +9,11 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 - Plugin files in `%APPDATA%\halo-iro\plugins` now work for QMK and VIA keyboards, Razer Chroma matrix devices and MSI or PNY RTX 50-series cards, not just HyperX keyboards. A Razer file sets the grid size and transaction ID, so a device the built-in driver gets wrong can be fixed without a new release. See [device plugin files](docs/device-plugins.md).
 - Plugin files with a mistake, such as a missing grid or an LED wired twice, are skipped with the reason in the diagnostics.
 
+### Fixed
+
+- Yeelight bulbs keep up with effects (confirmed on a Yeelight 1S). halo-iro opens the bulb's music mode, which has no command limit. Before, a bulb accepted about one color a second and dropped the rest. If the bulb can't connect back, for example because Windows Firewall blocks it, halo-iro falls back to the old way.
+- Yeelight bulbs turn off for black instead of keeping their last color.
+
 ## 1.1.12 (beta)
 
 ### Added

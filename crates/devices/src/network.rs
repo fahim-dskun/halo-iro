@@ -9,7 +9,7 @@ use halo_core_types::{
 use std::io::ErrorKind;
 use std::io::Read;
 use std::io::Write;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,6 +26,177 @@ pub struct NetworkLight {
     sequence: u8,
     last: Option<Vec<Color>>,
     descriptor: DeviceDescriptor,
+    yeelight: YeelightState,
+}
+
+/// How long a Yeelight gets to connect back after `set_music`.
+const MUSIC_CONNECT_WAIT: Duration = Duration::from_millis(1500);
+/// Music mode attempts before falling back to one connection per command for good.
+const MUSIC_ATTEMPTS: u8 = 3;
+/// Gap between colors on an open music connection.
+const MUSIC_FRAME_GAP: Duration = Duration::from_millis(30);
+
+/// Yeelight music mode: the bulb connects back to us and then takes commands with no quota.
+/// Outside it a bulb accepts about 60 commands a minute and drops the rest.
+#[derive(Default)]
+struct YeelightState {
+    music: Option<TcpStream>,
+    attempts: u8,
+    retry_at: Option<Instant>,
+    /// Last power state sent. The bulb rejects color 0, so black turns it off instead.
+    powered: Option<bool>,
+}
+
+fn yeelight_command(method: &str, params: serde_json::Value) -> Vec<u8> {
+    let mut msg = serde_json::json!({ "id": 1, "method": method, "params": params }).to_string();
+    msg.push_str("\r\n");
+    msg.into_bytes()
+}
+
+/// Commands that take a Yeelight to `c`, given the power state last sent.
+fn yeelight_commands(c: Color, powered: Option<bool>) -> Vec<u8> {
+    let on = (c.r | c.g | c.b) != 0;
+    let mut out = Vec::new();
+    if powered != Some(on) {
+        let state = if on { "on" } else { "off" };
+        out.extend(yeelight_command(
+            "set_power",
+            serde_json::json!([state, "sudden", 0]),
+        ));
+    }
+    if on {
+        out.extend(build_yeelight_payload(c));
+    }
+    out
+}
+
+/// This PC's address on the network that reaches `addr`. Connecting a UDP socket sends nothing.
+fn local_ip_toward(addr: SocketAddr) -> Option<IpAddr> {
+    let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    sock.connect(addr).ok()?;
+    Some(sock.local_addr().ok()?.ip())
+}
+
+fn send_once(addr: SocketAddr, packet: &[u8]) -> Result<(), DeviceError> {
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(250))
+        .map_err(|e| DeviceError::TransientIo(e.to_string()))?;
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+    stream
+        .write_all(packet)
+        .map_err(|e| DeviceError::TransientIo(e.to_string()))
+}
+
+/// Ask the bulb to open music mode and wait for it to connect back.
+fn open_music(addr: SocketAddr, wait: Duration) -> Result<TcpStream, String> {
+    let ip = local_ip_toward(addr).ok_or("no route to the bulb")?;
+    let listener = TcpListener::bind((ip, 0)).map_err(|e| e.to_string())?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let request = yeelight_command("set_music", serde_json::json!([1, ip.to_string(), port]));
+    send_once(addr, &request).map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + wait;
+    loop {
+        match listener.accept() {
+            Ok((stream, peer)) if peer.ip() == addr.ip() => {
+                stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+                let _ = stream.set_nodelay(true);
+                let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+                return Ok(stream);
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                if Instant::now() >= deadline {
+                    return Err(
+                        "the bulb did not connect back (Windows Firewall may block it)".into(),
+                    );
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+/// The bulb doesn't talk in music mode, so a readable end of stream means it hung up.
+fn music_alive(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return false;
+    }
+    let alive = match stream.peek(&mut [0u8; 1]) {
+        Ok(0) => false,
+        Ok(_) => true,
+        Err(e) => e.kind() == ErrorKind::WouldBlock,
+    };
+    alive && stream.set_nonblocking(false).is_ok()
+}
+
+impl NetworkLight {
+    fn write_yeelight(&mut self, leds: &[Color]) -> Result<(), DeviceError> {
+        let avg = average_color(leds);
+        let commands = yeelight_commands(avg, self.yeelight.powered);
+        let on = (avg.r | avg.g | avg.b) != 0;
+        if !commands.is_empty() {
+            self.ensure_music();
+            let sent = self
+                .yeelight
+                .music
+                .as_mut()
+                .is_some_and(|s| music_alive(s) && s.write_all(&commands).is_ok());
+            if sent {
+                if let Transport::Tcp(gate) = &self.transport {
+                    *gate.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some(Instant::now() + MUSIC_FRAME_GAP);
+                }
+            } else {
+                self.yeelight.music = None;
+                self.send_gated(&commands)?;
+            }
+            self.yeelight.powered = Some(on);
+        }
+        self.last = Some(leds.to_vec());
+        Ok(())
+    }
+
+    fn ensure_music(&mut self) {
+        let state = &mut self.yeelight;
+        if state.music.as_ref().is_some_and(music_alive)
+            || state.attempts >= MUSIC_ATTEMPTS
+            || state.retry_at.is_some_and(|t| Instant::now() < t)
+        {
+            return;
+        }
+        state.attempts += 1;
+        match open_music(self.addr, MUSIC_CONNECT_WAIT) {
+            Ok(stream) => {
+                state.music = Some(stream);
+                state.attempts = 0;
+                state.retry_at = None;
+            }
+            Err(e) => {
+                eprintln!(
+                    "Yeelight {}: music mode unavailable, {e}. Colors are limited to about one a second.",
+                    self.target.host
+                );
+                state.music = None;
+                state.retry_at = Some(Instant::now() + Duration::from_secs(60));
+            }
+        }
+    }
+
+    /// One connection per command, at most every 80 ms.
+    fn send_gated(&self, packet: &[u8]) -> Result<(), DeviceError> {
+        let Transport::Tcp(gate) = &self.transport else {
+            return Err(DeviceError::Io("Not a TCP light".into()));
+        };
+        let mut next_allowed = gate
+            .lock()
+            .map_err(|_| DeviceError::Io("Network light mutex poisoned".into()))?;
+        if let Some(next) = *next_allowed {
+            thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
+        *next_allowed = Some(Instant::now() + Duration::from_millis(80));
+        send_once(self.addr, packet)
+    }
 }
 
 fn default_port(proto: NetworkLightProtocol) -> u16 {
@@ -337,6 +508,9 @@ impl RgbDevice for NetworkLight {
         if self.last.as_deref() == Some(leds) {
             return Ok(());
         }
+        if self.target.protocol == NetworkLightProtocol::Yeelight {
+            return self.write_yeelight(leds);
+        }
         self.sequence = self.sequence.wrapping_add(1);
         let avg = average_color(leds);
         let packet = match self.target.protocol {
@@ -410,21 +584,7 @@ impl RgbDevice for NetworkLight {
                 sock.send_to(&packet, self.addr)
                     .map_err(|e| DeviceError::TransientIo(e.to_string()))?;
             }
-            Transport::Tcp(gate) => {
-                let mut next_allowed = gate
-                    .lock()
-                    .map_err(|_| DeviceError::Io("Network light mutex poisoned".into()))?;
-                if let Some(next) = *next_allowed {
-                    thread::sleep(next.saturating_duration_since(Instant::now()));
-                }
-                *next_allowed = Some(Instant::now() + Duration::from_millis(80));
-                let mut stream = TcpStream::connect_timeout(&self.addr, Duration::from_millis(250))
-                    .map_err(|e| DeviceError::TransientIo(e.to_string()))?;
-                let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
-                stream
-                    .write_all(&packet)
-                    .map_err(|e| DeviceError::TransientIo(e.to_string()))?;
-            }
+            Transport::Tcp(_) => self.send_gated(&packet)?,
         }
         self.last = Some(leds.to_vec());
         Ok(())
@@ -499,6 +659,7 @@ pub fn discover(config: &HaloConfig) -> Vec<Box<dyn RgbDevice>> {
             transport,
             sequence: 0,
             last: None,
+            yeelight: YeelightState::default(),
         }));
     }
     out
@@ -1094,6 +1255,7 @@ mod tests {
             sequence: 0,
             last: None,
             descriptor: discover(&config)[0].descriptor().clone(),
+            yeelight: YeelightState::default(),
         }
     }
 
@@ -1128,6 +1290,7 @@ mod tests {
             bulb.local_addr().unwrap(),
             Transport::Tcp(Mutex::new(None)),
         );
+        light.yeelight.attempts = MUSIC_ATTEMPTS;
         assert!(light.refresh_interval().is_none());
         let (red, blue) = ([Color::new(255, 0, 0)], [Color::new(0, 0, 255)]);
         assert!(light.try_write_channel(0, &red).unwrap());
@@ -1254,5 +1417,146 @@ mod tests {
         )
         .unwrap();
         assert_eq!(elgato.protocol, NetworkLightProtocol::ElgatoLight);
+    }
+
+    #[test]
+    fn yeelight_turns_off_for_black_and_back_on_for_a_color() {
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        let off = text(yeelight_commands(Color::BLACK, None));
+        assert!(off.contains(r#""set_power""#) && off.contains(r#""off""#));
+        assert!(!off.contains("start_cf"));
+        assert!(yeelight_commands(Color::BLACK, Some(false)).is_empty());
+        let on = text(yeelight_commands(Color::new(0, 128, 255), Some(false)));
+        assert!(on.find(r#""on""#).unwrap() < on.find("start_cf").unwrap());
+        let color = text(yeelight_commands(Color::new(0, 128, 255), Some(true)));
+        assert!(!color.contains("set_power") && color.contains("start_cf"));
+        assert_eq!(color.matches("\r\n").count(), 1);
+    }
+
+    /// A stand-in bulb: answers `set_music` by connecting back, then records what arrives.
+    fn fake_bulb(connect_back: bool) -> (SocketAddr, std::sync::mpsc::Receiver<String>) {
+        let control = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = control.local_addr().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            for conn in control.incoming().flatten() {
+                let mut line = String::new();
+                let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(&conn), &mut line);
+                if line.contains("set_music") {
+                    let _ = tx.send("control set_music".into());
+                    if !connect_back {
+                        continue;
+                    }
+                    let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
+                    let back = format!("{}:{}", v["params"][1].as_str().unwrap(), v["params"][2]);
+                    let tx = tx.clone();
+                    thread::spawn(move || {
+                        let music = TcpStream::connect(back).unwrap();
+                        for l in std::io::BufRead::lines(std::io::BufReader::new(music))
+                            .map_while(Result::ok)
+                        {
+                            let _ = tx.send(format!("music {l}"));
+                        }
+                    });
+                } else {
+                    let _ = tx.send(format!("control {}", line.trim()));
+                }
+            }
+        });
+        (addr, rx)
+    }
+
+    #[test]
+    fn yeelight_colors_go_over_one_music_connection() {
+        let (addr, rx) = fake_bulb(true);
+        let mut light = light(
+            NetworkLightProtocol::Yeelight,
+            addr,
+            Transport::Tcp(Mutex::new(None)),
+        );
+        for c in [
+            Color::new(255, 0, 0),
+            Color::new(0, 255, 0),
+            Color::new(0, 0, 255),
+        ] {
+            light.write_channel(0, &[c]).unwrap();
+        }
+        light.write_channel(0, &[Color::BLACK]).unwrap();
+        let got: Vec<String> = (0..6)
+            .map(|_| rx.recv_timeout(Duration::from_secs(3)).unwrap())
+            .collect();
+        assert_eq!(got[0], "control set_music");
+        assert!(got[1].starts_with("music") && got[1].contains(r#""on""#));
+        assert_eq!(
+            got[2..5].iter().filter(|l| l.contains("start_cf")).count(),
+            3
+        );
+        assert!(got[5].starts_with("music") && got[5].contains(r#""off""#));
+        assert!(got.iter().skip(1).all(|l| l.starts_with("music")));
+    }
+
+    #[test]
+    fn yeelight_falls_back_when_the_bulb_never_connects_back() {
+        let (addr, rx) = fake_bulb(false);
+        let mut light = light(
+            NetworkLightProtocol::Yeelight,
+            addr,
+            Transport::Tcp(Mutex::new(None)),
+        );
+        light.write_channel(0, &[Color::new(255, 0, 0)]).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(3)).unwrap(),
+            "control set_music"
+        );
+        let next = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(next.starts_with("control") && next.contains("set_power"));
+        assert!(light.yeelight.music.is_none());
+        assert!(light.yeelight.retry_at.is_some());
+    }
+
+    /// Live check on a real bulb: `HALO_YEELIGHT_HOST=192.168.0.58 cargo test -p halo-devices
+    /// yeelight_live -- --ignored --nocapture`. Optional `HALO_YEELIGHT_END=r,g,b` sets the final color.
+    #[test]
+    #[ignore = "needs a real Yeelight on the LAN"]
+    fn yeelight_live_music_mode() {
+        let host = std::env::var("HALO_YEELIGHT_HOST").expect("HALO_YEELIGHT_HOST");
+        let addr: SocketAddr = format!("{host}:55443").parse().unwrap();
+        let mut light = light(
+            NetworkLightProtocol::Yeelight,
+            addr,
+            Transport::Tcp(Mutex::new(None)),
+        );
+        let start = Instant::now();
+        let mut sent = 0;
+        for step in 0..60u16 {
+            let hue = f32::from(step * 6) / 60.0;
+            let (r, g, b) = match hue as u8 % 6 {
+                0 => (255, (hue.fract() * 255.0) as u8, 0),
+                1 => (255 - (hue.fract() * 255.0) as u8, 255, 0),
+                2 => (0, 255, (hue.fract() * 255.0) as u8),
+                3 => (0, 255 - (hue.fract() * 255.0) as u8, 255),
+                4 => ((hue.fract() * 255.0) as u8, 0, 255),
+                _ => (255, 0, 255 - (hue.fract() * 255.0) as u8),
+            };
+            while !light.try_write_channel(0, &[Color::new(r, g, b)]).unwrap() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            sent += 1;
+        }
+        let music = light.yeelight.music.is_some();
+        let end: Vec<u8> = std::env::var("HALO_YEELIGHT_END")
+            .unwrap_or_else(|_| "255,180,110".into())
+            .split(',')
+            .map(|v| v.trim().parse().unwrap())
+            .collect();
+        thread::sleep(Duration::from_millis(100));
+        light
+            .write_channel(0, &[Color::new(end[0], end[1], end[2])])
+            .unwrap();
+        println!(
+            "music mode: {music}, {sent} colors in {:?}",
+            start.elapsed()
+        );
+        assert!(music, "the bulb did not accept music mode");
     }
 }

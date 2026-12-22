@@ -47,4 +47,4 @@ Baseline references audited:
 - [x] **Phase 3:** New effects (`NeonShift`, `PlasmaFlow`, `FireEmber`, `DigitalRain`), `AmbientScreen` picture modes, expanded `conflict-guard` rules, CLI + UI wiring + `discover_network_lights` Scan LAN button
 - [x] **Phase 4:** Full workspace formatting/clippy/test verification, live RTX 5070 hardware test, release packaging into `release-out/`
 - [ ] **Phase 5:** OpenRGB USB family ports, tracked in the [device gap list](device-gaps.md)
-- [ ] **Phase 6:** Open items from the tables above: Yeelight music mode, SMBus motherboards, ASRock and MSI Lovelace GPUs
+- [ ] **Phase 6:** Open items from the tables above: SMBus motherboards, ASRock and MSI Lovelace GPUs
