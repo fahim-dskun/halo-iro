@@ -252,7 +252,35 @@ struct Via {
     descriptor: DeviceDescriptor,
     proto: QmkProtocol,
     positions: Vec<Point2D>,
+    /// From a plugin file: the keyboard's LED index for each canvas LED.
+    order: Option<Vec<usize>>,
     next: Instant,
+}
+
+/// Apply a `qmk_via` plugin file: name, layout and LED order.
+fn apply_plugin(
+    p: &crate::plugin_loader::DevicePluginManifest,
+    led_count: usize,
+    positions: &mut Vec<Point2D>,
+) -> Option<Vec<usize>> {
+    if led_count < 2 {
+        return None;
+    }
+    let layout = p.normalized_positions();
+    let order: Vec<usize> = p.wire_slots().iter().map(|&w| usize::from(w)).collect();
+    if layout.len() != led_count
+        || order.len() != led_count
+        || order.iter().any(|&w| w >= led_count)
+    {
+        eprintln!(
+            "QMK plugin {}: the keyboard reports {led_count} LEDs, the file describes {}",
+            p.name,
+            layout.len()
+        );
+        return None;
+    }
+    *positions = layout;
+    Some(order)
 }
 
 impl Via {
@@ -318,6 +346,19 @@ impl RgbDevice for Via {
         if i != 0 || leds.is_empty() {
             return Err(DeviceError::InvalidChannel(i));
         }
+        let reordered;
+        let leds = if let Some(order) = &self.order {
+            let mut out = vec![Color::BLACK; leds.len()];
+            for (&slot, &c) in order.iter().zip(leds) {
+                if let Some(cell) = out.get_mut(slot) {
+                    *cell = c;
+                }
+            }
+            reordered = out;
+            &reordered[..]
+        } else {
+            leds
+        };
         match &mut self.proto {
             QmkProtocol::Via { ch, base, previous } => {
                 if leds.len() != 1 {
@@ -448,6 +489,7 @@ pub fn discover(
     api: &HidApi,
     yielded: &impl Fn(u16, u16) -> bool,
     claimed: &mut Vec<String>,
+    plugins: &[crate::plugin_loader::DevicePluginManifest],
     out: &mut Vec<Box<dyn RgbDevice>>,
 ) {
     let dedicated = claimed.clone();
@@ -464,7 +506,7 @@ pub fn discover(
             continue;
         };
 
-        let (proto, led_count, positions) = if vid == 0x3434 {
+        let (proto, led_count, mut positions) = if vid == 0x3434 {
             let via_info = probe(&h);
             if let Some((count, positions)) = probe_keychron_per_key(&h) {
                 let (ch, base) = via_info.unwrap_or((MATRIX, 0));
@@ -524,7 +566,14 @@ pub fn discover(
         let suffix = path.iter().fold(2166136261u32, |v, b| {
             (v ^ u32::from(*b)).wrapping_mul(16777619)
         });
+        let plugin = plugins
+            .iter()
+            .find(|p| p.matches_usb(&crate::plugin_loader::PluginProtocol::QmkVia, vid, pid));
+        let order = plugin.and_then(|p| apply_plugin(p, led_count, &mut positions));
         let mode = match &proto {
+            _ if plugin.is_some_and(|p| p.sync_mode.is_some()) => plugin
+                .and_then(|p| p.sync_mode)
+                .unwrap_or(DeviceSyncMode::FullDynamic),
             QmkProtocol::Via { .. } if vid == 0x3434 => DeviceSyncMode::FullDynamic,
             QmkProtocol::Via { .. } => DeviceSyncMode::StaticOnly,
             QmkProtocol::KeychronPerKey { .. }
@@ -533,9 +582,13 @@ pub fn discover(
         };
         let descriptor = DeviceDescriptor {
             id: format!("qmk-via-{vid:04x}-{pid:04x}-{suffix:08x}"),
-            vendor: dev.manufacturer_string().unwrap_or("QMK").into(),
-            model: dev
-                .product_string()
+            vendor: plugin
+                .map(|p| p.vendor.clone())
+                .filter(|v| v != "Custom")
+                .unwrap_or_else(|| dev.manufacturer_string().unwrap_or("QMK").into()),
+            model: plugin
+                .map(|p| p.name.as_str())
+                .or(dev.product_string())
                 .unwrap_or(if (vid, pid) == (0x3434, 0xe20) {
                     "Keychron K2 HE"
                 } else {
@@ -567,6 +620,7 @@ pub fn discover(
             descriptor,
             proto,
             positions,
+            order,
             next: Instant::now(),
         }));
     }
@@ -584,5 +638,19 @@ mod tests {
             Some([99, 0])
         );
         assert_eq!(hsv(Color::WHITE), [0, 0, 255]);
+    }
+
+    #[test]
+    fn plugin_layout_applies_only_when_the_led_count_matches() {
+        let p: crate::plugin_loader::DevicePluginManifest = serde_json::from_str(
+            r#"{"name":"Board","protocol":"qmk_via","vid":"0xfeed","pid":"0x0001","led_positions":[[0,0],[1,0],[2,0]],"wire_indices":[2,0,1]}"#,
+        )
+        .unwrap();
+        let mut positions = Vec::new();
+        assert_eq!(apply_plugin(&p, 3, &mut positions), Some(vec![2, 0, 1]));
+        assert_eq!(positions.len(), 3);
+        let mut untouched = Vec::new();
+        assert_eq!(apply_plugin(&p, 4, &mut untouched), None);
+        assert!(untouched.is_empty());
     }
 }

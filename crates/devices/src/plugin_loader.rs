@@ -58,6 +58,36 @@ pub struct DevicePluginManifest {
     pub wire_indices: Vec<u16>,
     #[serde(default)]
     pub sync_mode: Option<DeviceSyncMode>,
+    /// Razer Chroma transaction ID (`"0x1f"`, `"0x3f"` or the default `"0xff"`).
+    #[serde(default)]
+    pub transaction_id: Option<String>,
+}
+
+/// Largest Razer matrix row one Chroma report can carry (5 header bytes + 3 per LED in 80).
+pub const RAZER_MAX_COLS: usize = 25;
+/// Highest MSI Blackwell wire slot accepted from a plugin file.
+pub const MSI_MAX_SLOT: u16 = 31;
+/// Highest PNY Blackwell wire slot accepted (0-16 first strand, 17 and up second strand).
+pub const PNY_MAX_SLOT: u16 = 63;
+
+/// Map `[x, y]` grid coordinates onto centered canvas points.
+fn normalize(points: &[[f32; 2]], grid: Option<[u16; 2]>) -> Vec<Point2D> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let [w, h] = grid.unwrap_or_else(|| {
+        let max = |i: usize| points.iter().map(|p| p[i]).fold(1.0f32, f32::max).ceil() as u16;
+        [max(0) + 1, max(1) + 1]
+    });
+    let span = f32::from(w.saturating_sub(1).max(1));
+    let y_mid = f32::from(h.saturating_sub(1)) / (2.0 * span);
+    points
+        .iter()
+        .map(|&[gx, gy]| Point2D {
+            x: (gx / span) - 0.5,
+            y: (gy / span) - y_mid,
+        })
+        .collect()
 }
 
 fn default_vendor() -> String {
@@ -127,6 +157,122 @@ impl DevicePluginManifest {
     pub fn i2c_addr_u8(&self) -> Option<u8> {
         self.i2c_addr.as_deref().and_then(parse_u8_id)
     }
+    pub fn transaction_id_u8(&self) -> Option<u8> {
+        self.transaction_id.as_deref().and_then(parse_u8_id)
+    }
+
+    /// A USB plugin of this protocol naming this device.
+    pub fn matches_usb(&self, protocol: &PluginProtocol, vid: u16, pid: u16) -> bool {
+        &self.protocol == protocol && self.vid_u16() == Some(vid) && self.pid_u16() == Some(pid)
+    }
+
+    /// A graphics card plugin of this protocol naming this card.
+    pub fn matches_pci(
+        &self,
+        protocol: &PluginProtocol,
+        device: u16,
+        subvendor: u16,
+        subdevice: u16,
+    ) -> bool {
+        &self.protocol == protocol
+            && self.pci_device_u16() == Some(device)
+            && self.pci_subdevice_u16() == Some(subdevice)
+            && self
+                .pci_subvendor
+                .as_ref()
+                .is_none_or(|_| self.pci_subvendor_u16() == Some(subvendor))
+    }
+
+    /// Wire slot of each LED: `wire_indices`, else `y * columns + x` on a Razer grid,
+    /// else the LEDs in order.
+    pub fn wire_slots(&self) -> Vec<u16> {
+        if !self.wire_indices.is_empty() {
+            return self.wire_indices.clone();
+        }
+        if self.protocol == PluginProtocol::RazerMatrix {
+            if let Some([cols, rows]) = self.grid_size {
+                if self.led_positions.is_empty() {
+                    return (0..cols.saturating_mul(rows)).collect();
+                }
+                return self
+                    .led_positions
+                    .iter()
+                    .map(|&[x, y]| (y.round() as u16).saturating_mul(cols) + x.round() as u16)
+                    .collect();
+            }
+        }
+        (0..self.led_count() as u16).collect()
+    }
+
+    /// Canvas positions, filling a Razer grid when the file lists none.
+    pub fn layout_positions(&self) -> Vec<Point2D> {
+        if self.led_positions.is_empty() && self.protocol == PluginProtocol::RazerMatrix {
+            if let Some([cols, rows]) = self.grid_size {
+                let cells: Vec<[f32; 2]> = (0..rows)
+                    .flat_map(|y| (0..cols).map(move |x| [f32::from(x), f32::from(y)]))
+                    .collect();
+                return normalize(&cells, self.grid_size);
+            }
+        }
+        self.normalized_positions()
+    }
+
+    /// Reject files that would make a driver send something the device can't take.
+    pub fn validate(&self) -> Result<(), String> {
+        let usb = matches!(
+            self.protocol,
+            PluginProtocol::HyperxPlanar | PluginProtocol::QmkVia | PluginProtocol::RazerMatrix
+        );
+        if usb && (self.vid_u16().is_none() || self.pid_u16().is_none()) {
+            return Err("needs \"vid\" and \"pid\"".into());
+        }
+        if !usb && (self.pci_device_u16().is_none() || self.pci_subdevice_u16().is_none()) {
+            return Err("needs \"pci_device\" and \"pci_subdevice\"".into());
+        }
+        if self.pci_subvendor.is_some() && self.pci_subvendor_u16().is_none() {
+            return Err("\"pci_subvendor\" is not a number".into());
+        }
+        if self.transaction_id.is_some() && self.transaction_id_u8().is_none() {
+            return Err("\"transaction_id\" is not a byte".into());
+        }
+        if !self.led_positions.is_empty()
+            && !self.wire_indices.is_empty()
+            && self.led_positions.len() != self.wire_indices.len()
+        {
+            return Err(format!(
+                "{} LED positions but {} wire indices",
+                self.led_positions.len(),
+                self.wire_indices.len()
+            ));
+        }
+        let slots = self.wire_slots();
+        let mut seen = std::collections::HashSet::new();
+        if let Some(dup) = slots.iter().find(|s| !seen.insert(**s)) {
+            return Err(format!("wire slot {dup} is used twice"));
+        }
+        let limit = match self.protocol {
+            PluginProtocol::RazerMatrix => {
+                let Some([cols, rows]) = self.grid_size else {
+                    return Err("needs \"grid_size\": [columns, rows]".into());
+                };
+                if !(1..=RAZER_MAX_COLS as u16).contains(&cols) || !(1..=16).contains(&rows) {
+                    return Err(format!(
+                        "grid_size must be 1-{RAZER_MAX_COLS} columns and 1-16 rows"
+                    ));
+                }
+                Some(cols * rows - 1)
+            }
+            PluginProtocol::MsiBlackwell => Some(MSI_MAX_SLOT),
+            PluginProtocol::PnyBlackwell => Some(PNY_MAX_SLOT),
+            _ => None,
+        };
+        if let Some(max) = limit {
+            if let Some(bad) = slots.iter().find(|s| **s > max) {
+                return Err(format!("wire slot {bad} is above {max}"));
+            }
+        }
+        Ok(())
+    }
 
     pub fn effective_id(&self) -> String {
         if !self.id.trim().is_empty() {
@@ -151,33 +297,7 @@ impl DevicePluginManifest {
 
     /// Normalize `[x, y]` grid coordinates (SignalRGB style) into centered `halo-iro` canvas points.
     pub fn normalized_positions(&self) -> Vec<Point2D> {
-        if self.led_positions.is_empty() {
-            return Vec::new();
-        }
-        let [w, h] = self.grid_size.unwrap_or_else(|| {
-            let max_x = self
-                .led_positions
-                .iter()
-                .map(|p| p[0])
-                .fold(1.0f32, f32::max)
-                .ceil() as u16;
-            let max_y = self
-                .led_positions
-                .iter()
-                .map(|p| p[1])
-                .fold(1.0f32, f32::max)
-                .ceil() as u16;
-            [max_x + 1, max_y + 1]
-        });
-        let span = f32::from(w.saturating_sub(1).max(1));
-        let y_mid = f32::from(h.saturating_sub(1)) / (2.0 * span);
-        self.led_positions
-            .iter()
-            .map(|&[gx, gy]| Point2D {
-                x: (gx / span) - 0.5,
-                y: (gy / span) - y_mid,
-            })
-            .collect()
+        normalize(&self.led_positions, self.grid_size)
     }
 }
 
@@ -228,6 +348,10 @@ pub fn load_plugins_from_dir(dir: &Path) -> (Vec<(DevicePluginManifest, String)>
             Ok(manifest) => {
                 if manifest.name.trim().is_empty() {
                     warnings.push(format!("Plugin {filename}: empty device name, skipped"));
+                    continue;
+                }
+                if let Err(e) = manifest.validate() {
+                    warnings.push(format!("Plugin {filename}: {e}, skipped"));
                     continue;
                 }
                 loaded.push((manifest, filename));
@@ -312,5 +436,58 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].0.vid_u16(), Some(0x0951));
         assert_eq!(warnings.len(), 1);
+    }
+
+    fn manifest(json: &str) -> DevicePluginManifest {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn razer_plugins_need_a_grid_that_fits_one_report_per_row() {
+        let base = r#""name":"BlackWidow","protocol":"razer_matrix","vid":"0x1532","pid":"0x0287""#;
+        let no_grid = manifest(&format!("{{{base}}}"));
+        assert!(no_grid.validate().unwrap_err().contains("grid_size"));
+        let wide = manifest(&format!("{{{base},\"grid_size\":[26,6]}}"));
+        assert!(wide.validate().is_err());
+        let ok = manifest(&format!(
+            "{{{base},\"grid_size\":[22,6],\"transaction_id\":\"0x1f\",\"led_positions\":[[0,0],[3,1],[21,5]]}}"
+        ));
+        assert_eq!(ok.validate(), Ok(()));
+        assert_eq!(ok.transaction_id_u8(), Some(0x1f));
+        assert_eq!(ok.wire_slots(), vec![0, 25, 131]);
+        let full = manifest(&format!("{{{base},\"grid_size\":[4,2]}}"));
+        assert_eq!(full.wire_slots(), (0..8).collect::<Vec<_>>());
+        assert_eq!(full.layout_positions().len(), 8);
+        let outside = manifest(&format!(
+            "{{{base},\"grid_size\":[4,2],\"wire_indices\":[8]}}"
+        ));
+        assert!(outside.validate().unwrap_err().contains("above 7"));
+    }
+
+    #[test]
+    fn plugin_files_with_bad_wiring_are_rejected() {
+        let dup = manifest(
+            r#"{"name":"Card","protocol":"msi_blackwell","pci_device":"0x2f04","pci_subdevice":"0x5399","wire_indices":[0,1,1]}"#,
+        );
+        assert!(dup.validate().unwrap_err().contains("twice"));
+        let high = manifest(
+            r#"{"name":"Card","protocol":"msi_blackwell","pci_device":"0x2f04","pci_subdevice":"0x5399","wire_indices":[0,32]}"#,
+        );
+        assert!(high.validate().is_err());
+        let no_pci = manifest(r#"{"name":"Card","protocol":"pny_blackwell","wire_indices":[0,1]}"#);
+        assert!(no_pci.validate().is_err());
+        let no_usb = manifest(r#"{"name":"Board","protocol":"qmk_via"}"#);
+        assert!(no_usb.validate().is_err());
+        let mismatch = manifest(
+            r#"{"name":"Board","protocol":"qmk_via","vid":"1","pid":"2","led_positions":[[0,0]],"wire_indices":[0,1]}"#,
+        );
+        assert!(mismatch.validate().is_err());
+        let card = manifest(
+            r#"{"name":"Card","protocol":"pny_blackwell","pci_device":"0x2f04","pci_subvendor":"0x196e","pci_subdevice":"0x1499","wire_indices":[0,17]}"#,
+        );
+        assert_eq!(card.validate(), Ok(()));
+        assert!(card.matches_pci(&PluginProtocol::PnyBlackwell, 0x2f04, 0x196e, 0x1499));
+        assert!(!card.matches_pci(&PluginProtocol::PnyBlackwell, 0x2f04, 0x1462, 0x1499));
+        assert!(!card.matches_pci(&PluginProtocol::MsiBlackwell, 0x2f04, 0x196e, 0x1499));
     }
 }

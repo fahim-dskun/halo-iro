@@ -83,6 +83,8 @@ pub(super) fn lookup(pci_dev: u16, subdev: u16) -> Option<&'static str> {
 #[derive(Debug, Clone)]
 pub(super) struct PnyBlackwellController {
     pub(super) addr: u8,
+    /// Wire slot of each LED: 0-16 on the first strand, 17 and up on the second.
+    wire: Vec<u8>,
     previous: Vec<Color>,
     frames_since_full: u8,
 }
@@ -91,6 +93,7 @@ impl Default for PnyBlackwellController {
     fn default() -> Self {
         Self {
             addr: PNY_BLACKWELL_ADDR,
+            wire: PNY_WIRE_INDICES.to_vec(),
             previous: Vec::new(),
             frames_since_full: 60,
         }
@@ -113,6 +116,42 @@ impl PnyBlackwellController {
                 y: (f32::from(gy) / span) - y_mid,
             })
             .collect()
+    }
+
+    /// Probe a card described by a `pny_blackwell` plugin file.
+    pub(super) fn probe_plugin<T: GpuI2cTransport>(
+        mut bus: T,
+        gpu: &DetectedNvidiaGpu,
+        p: &crate::plugin_loader::DevicePluginManifest,
+    ) -> Result<GpuDriver<T>, DeviceError> {
+        let wire: Vec<u8> = p
+            .wire_slots()
+            .iter()
+            .map(|&w| u8::try_from(w).unwrap_or(u8::MAX))
+            .collect();
+        let _ = read_reg(&mut bus, gpu.index, PNY_BLACKWELL_ADDR, 0x82)?;
+        let mut positions = p.normalized_positions();
+        if positions.len() != wire.len() {
+            positions = Vec::new();
+        }
+        let count = wire.len();
+        Ok(GpuDriver {
+            cadence: Cadence::default(),
+            bus,
+            index: gpu.index,
+            positions,
+            protocol: GpuProtocol::PnyBlackwell(Self {
+                wire,
+                ..Self::default()
+            }),
+            descriptor: gpu_descriptor_with_leds(
+                format!("pny-gpu-{}", gpu.index),
+                "PNY",
+                &p.name,
+                "Plugin Layout",
+                count,
+            ),
+        })
     }
 
     pub(super) fn probe<T: GpuI2cTransport>(
@@ -167,11 +206,10 @@ impl PnyBlackwellController {
             self.frames_since_full = self.frames_since_full.saturating_add(1);
         }
 
-        for (i, &c) in leds.iter().take(PNY_BLACKWELL_LEDS).enumerate() {
+        for (i, (&c, &wire_idx)) in leds.iter().zip(&self.wire).enumerate() {
             if !full_frame && self.previous.get(i) == Some(&c) {
                 continue;
             }
-            let wire_idx = PNY_WIRE_INDICES[i];
             let (strand_reg, local_idx) = if wire_idx < 17 {
                 (0x02u8, wire_idx)
             } else {

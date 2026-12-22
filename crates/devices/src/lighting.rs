@@ -662,11 +662,22 @@ impl Lighting {
                 Err(e) => eprintln!("X870 discovery: {e}"),
             }
         }
-        let peripherals = crate::peripherals::discover(&api, &|v, p| {
-            yielded(v, p)
-                || claimed.contains(&format!("{v:04x}:{p:04x}"))
-                || (!config.experimental_devices && crate::registry::peripheral(v, p).is_none())
-        });
+        // Plugin files only drive hardware while experimental devices are on.
+        let plugins: &[crate::plugin_loader::DevicePluginManifest] = if config.experimental_devices
+        {
+            plugins
+        } else {
+            &[]
+        };
+        let peripherals = crate::peripherals::discover(
+            &api,
+            &|v, p| {
+                yielded(v, p)
+                    || claimed.contains(&format!("{v:04x}:{p:04x}"))
+                    || (!config.experimental_devices && crate::registry::peripheral(v, p).is_none())
+            },
+            plugins,
+        );
         for device in &peripherals {
             if let Some(vidpid) = hid_vid_pid(device.descriptor().id.as_str()) {
                 claimed.push(vidpid);
@@ -675,7 +686,7 @@ impl Lighting {
         devices.extend(peripherals);
         if config.experimental_devices {
             crate::boards::discover(&api, &yielded, &mut claimed, &mut devices);
-            crate::qmk_via::discover(&api, &yielded, &mut claimed, &mut devices);
+            crate::qmk_via::discover(&api, &yielded, &mut claimed, plugins, &mut devices);
             crate::hyperx_planar::discover(&api, &yielded, &mut claimed, plugins, &mut devices);
             crate::hubs::discover(&api, &yielded, &mut claimed, &mut devices);
             crate::ported::discover(&api, &yielded, &mut claimed, &mut devices);
@@ -684,6 +695,7 @@ impl Lighting {
         devices.extend(crate::gpu::detect_configured(
             gpu_log,
             config.experimental_devices,
+            plugins,
         ));
         devices.extend(crate::network::discover(config));
         if config.pawnio_opt_in || halo_bus_pawnio::probe_status(false).driver_installed {

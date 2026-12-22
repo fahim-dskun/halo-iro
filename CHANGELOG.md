@@ -2,6 +2,13 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## Unreleased
+
+### Added
+
+- Plugin files in `%APPDATA%\halo-iro\plugins` now work for QMK and VIA keyboards, Razer Chroma matrix devices and MSI or PNY RTX 50-series cards, not just HyperX keyboards. A Razer file sets the grid size and transaction ID, so a device the built-in driver gets wrong can be fixed without a new release. See [device plugin files](docs/device-plugins.md).
+- Plugin files with a mistake, such as a missing grid or an LED wired twice, are skipped with the reason in the diagnostics.
+
 ## 1.1.12 (beta)
 
 ### Added

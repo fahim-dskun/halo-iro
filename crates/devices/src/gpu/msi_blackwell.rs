@@ -195,10 +195,12 @@ pub(super) fn lookup(pci_dev: u16, subdev: u16) -> Option<(BlackwellLayout, &'st
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct MsiBlackwellController {
     pub(super) addr: u8,
     pub(super) layout: BlackwellLayout,
+    /// Wire slots from a plugin file, replacing the layout's.
+    pub(super) custom: Option<Vec<u8>>,
 }
 
 impl MsiBlackwellController {
@@ -210,6 +212,48 @@ impl MsiBlackwellController {
         let subdev = pci_subsystem_device(gpu);
         lookup(dev, subdev).is_some()
             || matches!(dev, 0x2b85 | 0x2c02 | 0x2c05 | 0x2d04 | 0x2d05 | 0x2f04)
+    }
+
+    fn wire(&self) -> &[u8] {
+        self.custom
+            .as_deref()
+            .unwrap_or_else(|| self.layout.wire_indices())
+    }
+
+    /// Probe a card described by an `msi_blackwell` plugin file.
+    pub(super) fn probe_plugin<T: GpuI2cTransport>(
+        mut bus: T,
+        gpu: &DetectedNvidiaGpu,
+        p: &crate::plugin_loader::DevicePluginManifest,
+    ) -> Result<GpuDriver<T>, DeviceError> {
+        let wire: Vec<u8> = p
+            .wire_slots()
+            .iter()
+            .map(|&w| u8::try_from(w).unwrap_or(u8::MAX))
+            .collect();
+        let _ = read_reg(&mut bus, gpu.index, MSI_GPU_ADDR, 0x06)?;
+        let mut positions = p.normalized_positions();
+        if positions.len() != wire.len() {
+            positions = Vec::new();
+        }
+        Ok(GpuDriver {
+            cadence: Cadence::default(),
+            bus,
+            index: gpu.index,
+            positions,
+            descriptor: gpu_descriptor_with_leds(
+                format!("msi-gpu-{}", gpu.index),
+                "MSI",
+                &p.name,
+                "Plugin Layout",
+                wire.len(),
+            ),
+            protocol: GpuProtocol::MsiBlackwell(Self {
+                addr: MSI_GPU_ADDR,
+                layout: BlackwellLayout::GamingTrio,
+                custom: Some(wire),
+            }),
+        })
     }
 
     pub(super) fn probe<T: GpuI2cTransport>(
@@ -244,6 +288,7 @@ impl MsiBlackwellController {
             protocol: GpuProtocol::MsiBlackwell(Self {
                 addr: MSI_GPU_ADDR,
                 layout,
+                custom: None,
             }),
             descriptor: gpu_descriptor_with_leds(
                 format!("msi-gpu-{}", gpu.index),
@@ -255,12 +300,12 @@ impl MsiBlackwellController {
         })
     }
 
-    pub(super) const fn frame_interval(self) -> Duration {
+    pub(super) const fn frame_interval(&self) -> Duration {
         BLACKWELL_FRAME_INTERVAL
     }
 
-    pub(super) fn led_packet(self, leds: &[Color]) -> Vec<u8> {
-        let indices = self.layout.wire_indices();
+    pub(super) fn led_packet(&self, leds: &[Color]) -> Vec<u8> {
+        let indices = self.wire();
         let max_slot = indices.iter().copied().max().unwrap_or(0) as usize + 1;
         let mut pkt = vec![0u8; 1 + max_slot * 5];
         pkt[0] = 0x01;
@@ -278,7 +323,7 @@ impl MsiBlackwellController {
     }
 
     pub(super) fn apply_leds<T: GpuI2cTransport>(
-        self,
+        &self,
         bus: &mut T,
         index: usize,
         leds: &[Color],
@@ -292,7 +337,7 @@ impl MsiBlackwellController {
             eprintln!(
                 "[msi-blackwell] gpu {index} initialized per-LED software mode at 0x{:02x} ({} LEDs)",
                 self.addr,
-                self.layout.led_count()
+                self.wire().len()
             );
         }
         let pkt = self.led_packet(leds);
@@ -323,7 +368,7 @@ impl MsiBlackwellController {
     }
 
     pub(super) fn handoff_on_quit<T: GpuI2cTransport>(
-        self,
+        &self,
         bus: &mut T,
         index: usize,
         cadence: &mut Cadence,
