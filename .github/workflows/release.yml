@@ -36,7 +36,7 @@ jobs:
           $version = (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric package version' }
           "version=$version" >> $env:GITHUB_OUTPUT
-          ./tools/package-release.ps1 -EngineUrl "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip"
+          ./tools/package-release.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

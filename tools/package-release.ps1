@@ -1,6 +1,6 @@
 # Run in PowerShell 7 with Rust MSVC, Node 22+, WebView2 and vpk installed.
 [CmdletBinding()]
-param([string]$VpkDll, [switch]$UseVerifiedBuild, [string]$EngineUrl = 'https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip', [string]$EngineZip)
+param([string]$VpkDll, [switch]$UseVerifiedBuild, [string]$EngineZip)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
@@ -37,8 +37,7 @@ try {
         Copy-Item -LiteralPath $binary.FullName -Destination $files
     }
     if (!$EngineZip) {
-        $EngineZip = Join-Path $stage 'runtime.zip'
-        Invoke-WebRequest -Uri $EngineUrl -OutFile $EngineZip -MaximumRetryCount 2
+        $EngineZip = & "$PSScriptRoot/get-engine.ps1" -Directory $stage
     }
     Expand-Archive -LiteralPath $EngineZip -DestinationPath "$stage/runtime"
     $runtime = @(Get-ChildItem "$stage/runtime" -Recurse -File -Filter OpenRGB.exe)
