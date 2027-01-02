@@ -1,3 +1,4 @@
+import {effectChoice} from '../deviceOverride';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight,Check,EyeOff,Lock,Maximize2,PenLine,RotateCcw,ScanLine,Unlock,X} from 'lucide-react';
 import {DeviceIcon,Fields,categories,effectLabels,keyOf,label,type Props} from './DevicePanel';
@@ -45,10 +46,10 @@ export function CardMenu({p,d,close,x,y,open,reset}:Actions&{x:number;y:number;o
     <button disabled={locked} aria-pressed={mode==='static_only'} onClick={run(()=>p.mode(d,'static_only'))}>
       <Check style={{opacity:mode==='static_only'?1:0}}/>Static Only (Anti-Flicker)</button>
     <label>Override effect
-      <select disabled={locked} value={ov?.color_override?'color':ov?.effect_override?.kind??''}
+      <select disabled={locked} value={effectChoice(ov)}
         onChange={e=>{const k=e.target.value;close();p.override(d,{color_override:null,effect_override:k?effects[k as keyof typeof effects]:null})}}>
         <option value="">Follow scene</option>
-        {ov?.color_override&&<option value="color" disabled>Custom color</option>}
+        {ov?.color_override&&<option value="color" disabled>Saved color</option>}
         {Object.entries(effectLabels).map(([k,title])=><option key={k} value={k}>{title}</option>)}
       </select>
     </label>

@@ -1,4 +1,5 @@
 import {autoCount, toggleCount} from '../ledCount';
+import {effectChoice, savedLighting} from '../deviceOverride';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, Mouse, Fan, Cpu, MemoryStick, CircuitBoard, Headphones, Cable, Square, Box, Droplets, EyeOff, Lock, ScanLine, Check, Unlock, Lightbulb} from 'lucide-react';
 import {shape} from './hardware';
@@ -153,6 +154,7 @@ export function Fields({p,d,setup=false,identifying=false}:{p:Props;d:Channel;se
   const recommended=d.is_webhid_peripheral;
   const mode=d.sync_mode??d.default_sync_mode??'full_dynamic';
   const infoHint=`${categories[d.category??'other'][0]} · ${d.led_count} LEDs · ${d.mirrored_copies}× output · ${d.bus}`;
+  const saved=savedLighting(ov,effectLabels);
   const customSpec = ov?.effect_override?.kind === 'custom_leds' ? ov.effect_override : null;
   function rename(){
     if(locked)return;
@@ -177,8 +179,14 @@ export function Fields({p,d,setup=false,identifying=false}:{p:Props;d:Channel;se
     </div>
     <fieldset disabled={locked&&!setup} className="hi-lock-group">
     {!setup && <>
+      {saved&&<div className="hi-saved" role="status">
+        {saved.color&&<i style={{background:saved.color}} aria-hidden="true"/>}
+        <span><strong>{saved.text}</strong>This device isn't following the scene.</span>
+        <button type="button" className="hi-action" title="Clear the saved lighting and follow the scene"
+          onClick={()=>p.override(d,{effect_override:null,color_override:null})}>Follow scene</button>
+      </div>}
       <Slider title="Device brightness" min={0} max={1} step={0.01} value={ov?.brightness_override??1} format={n=>Math.round(n*100)+'%'} commit={n=>p.override(d,{brightness_override:n})}/>
-      <label>Device effect<select aria-label="Device effect" value={ov?.effect_override?.kind==='static_color'?'solid_color':ov?.effect_override?.kind??''}
+      <label>Device effect<select aria-label="Device effect" value={effectChoice(ov)}
         onChange={e=>{
           const kind=e.target.value as EffectKind|'';
           if(!kind){p.override(d,{effect_override:null,color_override:null});return}
@@ -188,6 +196,7 @@ export function Fields({p,d,setup=false,identifying=false}:{p:Props;d:Channel;se
           p.override(d,{effect_override:next,color_override:null});
         }}>
         <option value="">Follow scene</option>
+        {ov?.color_override&&<option value="color" disabled>Saved color</option>}
         {Object.entries(effectLabels).map(([id,text])=><option key={id} value={id}>{text}</option>)}
       </select></label>
       {customSpec && !ov?.color_override && (
