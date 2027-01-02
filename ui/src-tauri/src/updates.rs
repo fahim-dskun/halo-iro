@@ -111,14 +111,18 @@ fn package(release: &Value, feed: &Value, version: Version) -> Option<Package> {
     })
 }
 
-fn installation() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
+/// The Velopack folder `exe` was installed into, or `None` for a portable copy.
+pub(crate) fn install_root(exe: &std::path::Path) -> Option<PathBuf> {
     let current = exe.parent()?;
     let root = current.parent()?;
     (current.ends_with("current")
         && current.join("sq.version").is_file()
         && root.join("Update.exe").is_file())
     .then(|| root.to_owned())
+}
+
+fn installation() -> Option<PathBuf> {
+    install_root(&std::env::current_exe().ok()?)
 }
 
 fn stage(agent: &ureq::Agent, root: &std::path::Path, pkg: &Package) -> Result<PathBuf, String> {

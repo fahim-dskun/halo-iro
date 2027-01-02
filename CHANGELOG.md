@@ -2,6 +2,12 @@
 
 Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://github.com/fahim-dskun/halo-iro/releases).
 
+## Unreleased
+
+### Fixed
+
+- Opening a portable or test copy no longer makes Windows start that copy instead of the installed halo-iro. Opening the installed app makes it the startup app again.
+
 ## 1.1.13 (beta)
 
 ### Added
