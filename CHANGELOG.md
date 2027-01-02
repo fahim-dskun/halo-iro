@@ -7,6 +7,7 @@ Notable changes to halo-iro. Release downloads are on [GitHub Releases](https://
 ### Fixed
 
 - Opening a portable or test copy no longer makes Windows start that copy instead of the installed halo-iro. Opening the installed app makes it the startup app again.
+- The device panel now shows when a device has its own saved color or effect, with a **Follow scene** button to clear it. Before, the **Device effect** menu said "Follow scene" even while a saved color was active.
 
 ## 1.1.13 (beta)
 
