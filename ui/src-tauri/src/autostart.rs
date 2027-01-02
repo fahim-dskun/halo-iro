@@ -7,6 +7,9 @@
 //!
 //! The user's choice is kept in `%APPDATA%\halo-iro\autostart` ("on" / "off"). A missing
 //! file means the user never chose, and halo-iro starts with Windows by default.
+//!
+//! Opening a portable copy never takes startup over from an installed halo-iro. Only turning
+//! the setting on in that copy does, until the installed one is opened again.
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const VALUE_NAME: &str = "HaloIRO";
@@ -92,6 +95,10 @@ pub fn sync_on_launch() {
         if !wanted() {
             return;
         }
+        let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+        if exe().is_ok_and(|exe| defers_to_installed(&exe, local.as_deref())) {
+            return;
+        }
         if choice_path().is_some_and(|p| !p.exists()) {
             save_choice(true);
         }
@@ -101,7 +108,7 @@ pub fn sync_on_launch() {
                     eprintln!("Start with Windows: {e}");
                 }
             }
-        } else if !task_exists() && !run_value_exists() {
+        } else if !task_exists() && !run_value_matches() {
             if let Err(e) = write_run_value() {
                 eprintln!("Start with Windows: {e}");
             }
@@ -141,12 +148,41 @@ fn exe() -> Result<std::path::PathBuf, String> {
     std::env::current_exe().map_err(|e| format!("current exe: {e}"))
 }
 
+/// `exe` is a portable copy and halo-iro is also installed in its usual folder.
 #[cfg(windows)]
-fn run_value_exists() -> bool {
+fn defers_to_installed(exe: &std::path::Path, local_app_data: Option<&std::path::Path>) -> bool {
+    use crate::updates::install_root;
+    install_root(exe).is_none()
+        && local_app_data.is_some_and(|dir| {
+            let installed = dir.join("halo-iro\\current\\halo-iro.exe");
+            installed.is_file() && install_root(&installed).is_some()
+        })
+}
+
+#[cfg(windows)]
+fn run_value() -> Option<String> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(RUN_KEY)
-        .is_ok_and(|key| key.get_value::<String, _>(VALUE_NAME).is_ok())
+        .ok()?
+        .get_value(VALUE_NAME)
+        .ok()
+}
+
+#[cfg(windows)]
+fn run_value_exists() -> bool {
+    run_value().is_some()
+}
+
+/// What the Run entry for this executable should contain.
+#[cfg(windows)]
+fn run_command() -> Result<String, String> {
+    Ok(format!("\"{}\" --minimized", exe()?.display()))
+}
+
+#[cfg(windows)]
+fn run_value_matches() -> bool {
+    run_command().is_ok_and(|command| run_value().as_deref() == Some(&command))
 }
 
 #[cfg(windows)]
@@ -155,8 +191,7 @@ fn write_run_value() -> Result<(), String> {
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey(RUN_KEY)
         .map_err(|e| format!("open Run key: {e}"))?;
-    let value = format!("\"{}\" --minimized", exe()?.display());
-    key.set_value(VALUE_NAME, &value)
+    key.set_value(VALUE_NAME, &run_command()?)
         .map_err(|e| format!("write Run value: {e}"))
 }
 
@@ -333,6 +368,30 @@ fn request_register() -> std::io::Result<bool> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_copies_leave_startup_to_an_installed_halo_iro() {
+        let root = std::env::temp_dir().join(format!("halo-iro-startup-{}", std::process::id()));
+        let app = root.join("halo-iro");
+        let installed = app.join("current").join("halo-iro.exe");
+        let portable = root.join("test-build").join("halo-iro.exe");
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        let alone = defers_to_installed(&portable, Some(&root));
+        for file in [
+            installed.clone(),
+            app.join("current").join("sq.version"),
+            app.join("Update.exe"),
+        ] {
+            std::fs::write(file, "").unwrap();
+        }
+        let beside = defers_to_installed(&portable, Some(&root));
+        let itself = defers_to_installed(&installed, Some(&root));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(!alone, "a portable copy on its own still registers");
+        assert!(beside, "a portable copy must not replace the installed one");
+        assert!(!itself, "the installed copy always registers itself");
+        assert!(!defers_to_installed(&portable, None));
+    }
 
     #[test]
     fn task_xml_runs_elevated_at_logon_and_escapes_paths() {
